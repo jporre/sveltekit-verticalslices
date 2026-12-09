@@ -10,6 +10,9 @@ for SvelteKit 5 — into any feature of any SvelteKit project. Sorting, filterin
 search, grouping, column management, pagination, Excel export and the
 cards/kanban views all work out of the box.
 
+The table component is shared: one copy in `src/lib/components/ui/data-table`.
+A fix to it is a minimal change with its test. Never rewrite it.
+
 ## What it builds
 
 A **fetch-once, explore-offline** table:
@@ -18,7 +21,7 @@ A **fetch-once, explore-offline** table:
   call. Everything below happens client-side — instant, no round-trips.
   Writes (kanban moves, batch actions) are remote **`command`s** that refresh
   that query in the same response.
-- A **page component** resolves filters, reads the query (`.current`,
+- The route's **`+page.svelte`** resolves filters, reads the query (`.current`,
   `.loading`, `.error`), shows truncated states, hands rows to the table and
   owns the mutations.
 - A **table component** built on `@tanstack/svelte-table` v9 (`tableFeatures` +
@@ -32,12 +35,11 @@ A **fetch-once, explore-offline** table:
 ## How the pieces fit
 
 ```
-route +page.svelte ─ thin wrapper, <svelte:boundary>
-  └─ <Feature>Page.svelte ──── filters + $derived(query) + mutations (onMove)
-       └─ <Feature>Table.svelte ── tanstack table, columns, toolbar, 3 views
-            ├─ data-table-column-header.svelte ─ sort + filter UI per column
-            ├─ createTablePrefs() ───── visibility/order + localStorage (+ moveTo for DnD)
-            └─ exportTableXlsx() ────── XLSX from column meta
+src/routes/<feature>/+page.svelte ── filters + $derived(query) + mutations (onMove)
+  └─ <Feature>Table.svelte ── tanstack table, columns, toolbar, 3 views
+       ├─ data-table-column-header.svelte ─ sort + filter UI per column
+       ├─ createTablePrefs() ───── visibility/order + localStorage (+ moveTo for DnD)
+       └─ exportTableXlsx() ────── XLSX from column meta
 
 data.remote.ts ─ query(): validate → auth → count → capped fetch → map
                  command(): validate → auth → write → requested(query).refreshAll()
@@ -45,7 +47,7 @@ data.remote.ts ─ query(): validate → auth → count → capped fetch → map
 
 ## Before you start
 
-Confirm the target is a **SvelteKit 2 + Svelte 5** project using runes and
+Confirm the target is a **SvelteKit + Svelte 5** project using runes and
 shadcn-svelte. If it is not, stop and tell the user — this skill targets that
 stack specifically.
 
@@ -200,7 +202,7 @@ this project's UI is Spanish — `Filtrar…`, `Sin resultados.`, `Limpiar filtr
 
 ### Step 2 — The row type and remote functions
 
-Decide the feature folder (e.g. `src/lib/features/<feature>/`). Then:
+The feature folder is its route folder (`src/routes/<feature>/`). Then:
 
 1. In `types.ts`, define the **row type** (`id: string` first, then one field
    per column, all nullable as the DB allows) and the **result type** —
@@ -238,16 +240,11 @@ delete. Don't leave an unused kanban in a table that has no lane column.
 
 ### Step 4 — The page and route
 
-1. Copy `references/EXAMPLE-Page.svelte` to `<feature>/<Feature>Page.svelte`
-   and adapt the filter resolution, the props and the mutations. The data
-   flow is `const q = $derived(get_x(filters))` + `q.current` — no `$effect`,
-   no cancellation flags: each filter set is its own query instance, so a slow
-   old response can't overwrite a new one. Kanban moves call the command with
-   `.updates(q.withOverride(...))` (optimistic, then refreshed).
-2. Create the route: a thin `+page.svelte` that wraps the page component in
-   `<svelte:boundary>` with a `pending` snippet. If the route needs auth or a
-   `load`, follow the project's routing conventions.
-3. **If — and only if — the query is slow and users revisit the same filters**,
+1. Adapt `references/EXAMPLE-Page.svelte` into `src/routes/<feature>/+page.svelte`:
+   the page is the screen, with no wrapper component. Data flow:
+   `const q = $derived(get_x(filters))` + `q.current`. After a mutation, the
+   server handler refreshes the query.
+2. **If — and only if — the query is slow and users revisit the same filters**,
    add the stale-while-revalidate cache: **read `references/caching.md`**. It is
    opt-in; the plain page is the right default. (The user chose "optional,
    documented" for this skill — so default to no cache unless asked or unless
@@ -277,6 +274,9 @@ The reference files explain the reasoning; the short version:
   the safety valve for oversized result sets. Good to ~tens of thousands of
   rows — see `remote-function.md` for when to reach for real server pagination
   instead.
+- **Server mode.** Above 5,000 rows, or when the query is slow, the table does
+  not filter in the client: filters, sort and page go to the remote function
+  as arguments, and the database applies them.
 - **One tanstack instance, three views.** Cards and kanban are renderers over
   the same row models — the search box, filters and sort apply to all of them
   and there is no second pipeline to keep in sync. Kanban lanes are literally
@@ -331,7 +331,7 @@ The reference files explain the reasoning; the short version:
 | `references/views.md` | Grouping, header DnD, cards, kanban — and what to delete (Step 3) |
 | `references/caching.md` | Adding the optional SWR cache (Step 4) |
 | `references/EXAMPLE-Table.svelte` | The table component to copy + adapt |
-| `references/EXAMPLE-Page.svelte` | The page component to copy + adapt |
+| `references/EXAMPLE-Page.svelte` | The page to adapt into `+page.svelte` |
 
 ## Evals
 

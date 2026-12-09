@@ -5,13 +5,11 @@
 # Uso: bash check-slice.sh [base-ref]
 #   base-ref  rama/commit base a comparar (default: rama default del repo via
 #             bp_default_branch). Compara el working tree contra el merge-base, así cubre tanto cambios
-#             ya commiteados en la rama como cambios sin commitear (pre-commit b2).
+#             ya commiteados en la rama como cambios sin commitear (antes del commit).
 #
 # Checklist mecánico (slice-spec.md, checklist de conformidad):
 #   1. Nada NUEVO bajo src/lib/features/ (tolerancia legacy: EDITAR ahí es OK).
-#   2. Ningún *.remote.ts bajo src/lib/server/. Ninguna carpeta server/ NUEVA dentro de
-#      src/routes/ (no protege nada; canónico: src/routes/<feature>/data.remote.ts y
-#      <nombre>.server.ts). Agregar a un server/ que ya existía = tolerancia legacy.
+#   2. Ningún *.remote.ts bajo src/lib/server/.
 #   3. Ningún .js NUEVO bajo src/routes/ (siempre .ts).
 #   4. (WARNING) Archivos NUEVOS en $lib fuera de la tabla de excepciones del spec.
 #   5. (WARNING) +page.server.ts / +layout.server.ts / +page.ts NUEVOS (sin load() para datos).
@@ -39,7 +37,7 @@ MB="$(git merge-base "$BASE" HEAD 2>/dev/null)" || { echo "ERROR: base-ref invá
 
 # name-status del working tree vs merge-base: A=added, M=modified, D=deleted, R=renamed.
 # git diff NO lista archivos untracked (nuevos sin `git add`); los sumamos como A
-# para que el check funcione tanto pre-commit (b2) como sobre commits (b6).
+# para que el check funcione tanto antes del commit (b2) como sobre commits (b6).
 CHANGED="$(git diff --name-status "$MB")"
 TAB="$(printf '\t')"
 UNTRACKED="$(git ls-files --others --exclude-standard | sed "s/^/A${TAB}/")"
@@ -60,7 +58,7 @@ while IFS=$'\t' read -r status path rest; do
   [ -z "${path:-}" ] && continue
   base="$(basename "$path")"
 
-  # --- Check 2a: ningún remote bajo src/lib/server/ (el cliente lo importa) ---
+  # --- Check 2: ningún remote bajo src/lib/server/ (el cliente lo importa) ---
   case "$path" in
     src/lib/server/*.remote.ts|src/lib/server/**/*.remote.ts)
       viol "*.remote.ts no puede vivir bajo src/lib/server/ (el cliente lo importa): $path" ;;
@@ -69,14 +67,6 @@ while IFS=$'\t' read -r status path rest; do
   # Solo los cambios que AGREGAN archivos disparan los checks de estructura.
   # (EDITAR un archivo existente = M/D => tolerancia legacy, no es violación.)
   [ "$status" = "A" ] || continue
-
-  # --- Check 2b: ninguna carpeta server/ NUEVA dentro de src/routes/ ---
-  case "$path" in
-    src/routes/*/server/*)
-      sdir="${path%%/server/*}/server"
-      git cat-file -e "$MB:$sdir" 2>/dev/null \
-        || viol "carpeta server/ NUEVA dentro de src/routes (no protege nada; canónico: <feature>/data.remote.ts y <nombre>.server.ts): $path" ;;
-  esac
 
   # --- Check 3: siempre .ts, nunca .js ---
   case "$path" in

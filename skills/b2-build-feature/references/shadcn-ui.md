@@ -38,8 +38,7 @@ Estilo con tokens del tema, no con paleta directa:
 <Button class="bg-red-500 hover:bg-red-600">Eliminar</Button>
 ```
 
-Colores crudos (`text-red-500`, hex) solo con justificación `// ponytail:` y techo
-(usualmente: nunca — existe un token para eso). Para estados sin token específico,
+Colores crudos (`text-red-500`, hex): nunca, existe un token para eso. Para estados sin token específico,
 componer con los existentes (`text-destructive`, `text-muted-foreground`, `bg-muted`,
 `border-border`) en vez de inventar clases.
 
@@ -50,7 +49,7 @@ componentes NO llevan clases condicionales por tema (`dark:bg-...` solo si el to
 no cubre el caso, con justificación). Si el diseño exige un color que no existe como
 token, la respuesta es agregar el token en `app.css`, no hardcodear en el componente.
 
-## Checklist rápido (lo que el review visual de b7 va a ver)
+## Checklist rápido
 
 - [ ] Ninguna acción destructiva sin `AlertDialog`
 - [ ] Ningún `confirm()`/`alert()` nativo

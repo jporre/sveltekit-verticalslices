@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-09
+
+**Cambio incompatible.** La tarea vive en Plan; el flujo es tarea → PR revisado → merge. De 15 skills quedan 10.
+
+### Agregado
+
+- b7 acepta una tarea `KEY-N` de Plan. La lee una vez, la mueve a `started`, construye en un worktree según `references/carril.md`, corre CI `cambio`, abre el PR y lo revisa. Con «resuelve», «termina» o «cierra» encadena b9. La entrada `#N` de GitHub sigue aceptada.
+- `.b-pipeline/project.json` gana la clave `plan` (MCP, clave del proyecto, ids de columna). b7 la crea la primera vez con una llamada `get_project`, y crea la columna «Needs info» si falta.
+- b10 coordina un lote de Plan (`--iniciativa=<id>` o una lista `KEY-N`): un carril por carpeta de feature con subagentes `general-purpose`, un revisor por PR, merges en serie, una verificación `integracion` y cierre en Plan. La sección «Salida a producción» corre `golive` antes del paso de versión.
+- `scripts/local-ci.sh` con tres niveles: `cambio`, `integracion`, `golive`. Delega en el `ci.sh` del repo, no repite un árbol verde (`cache=1`), sube a `golive` si cambió `version` o hay etiqueta `v*`, y corre los niveles pesados de a uno por máquina. Consultas `--verde <nivel>` y `--crear-ci`. Pruebas: `scripts/tests/local-ci.test.sh`.
+- `templates/ci.sh`: plantilla de CI del repo con niveles `cambio` y `completo`.
+- `hooks/env-check.sh`: el chequeo de entorno sale de `guardrails.sh`.
+- Política de cierre en tres clases: se hace ahora, decisión real, va a Plan.
+
+### Cambiado
+
+- La evidencia de pruebas de un PR es la línea `LOCAL_CI=...` del cuerpo, con `sha=` igual al último commit. b6 y b9 no leen checks de GitHub.
+- El título del PR de una tarea de Plan empieza con `KEY-N `. b9 usa ese prefijo para cerrar la tarea: checklist, comentario de cierre y columna `completed`.
+- b6 anexa ` human=required` cuando una persona debe mirar. Con ese token b9 no fusiona: deja el PR abierto y dice el motivo en una línea.
+- b4 acepta `--plan=KEY-N`. b3 empieza el mensaje con `KEY-N`.
+- `block-env-dump.sh`: menos falsos positivos (`.env` versionado, salida a archivo, `grep -c`, `sed -i`, heredoc) y bloquea `bash -c 'env'` y `echo $(env)`.
+- `block-git-worktree-add.sh`: permite un worktree temporal bajo `/tmp` sin rama nueva e ignora el texto de un heredoc.
+- `link-worktree-env.sh` sale antes cuando no aplica. Los cinco hooks de `hooks.json` tienen `timeout`.
+- Sin comentarios en `src/` de los proyectos: el porqué va en la documentación del feature. Desaparece el marcador `// ponytail:`.
+
+### Borrado
+
+- Skills `b0-conversation-to-issues`, `b1-triage-issue`, `b8-swarm`, `b11-spec-exec` y `b-setup-or-fix`.
+- Carpetas `agents/` y `pi-agents/` (los subagentes usan `general-purpose`) y la clave `pi.subagents` de `package.json`.
+- Modo epic, labels de GitHub como estado (`merge-approved`, `awaiting-approval`, `epic-*`, readiness, complejidad), comentarios con marcas, triage y revisión visual por PR.
+- `guardrails.sh`, `run.sh`, `drive.sh`, `epic-*.sh`, el hook `pre-commit-budget.sh`, `cost-report.py`, `project-config.sh`, `auto-merge-check.sh`, `codegraph-probe.sh`, `scaffold-slice.sh` y `verify.sh`.
+- Flags `--dry-run`, `--wet`, `--max-iterations`, `--budget-files`, `--no-pr`, `--no-local-ci`, `--skip-check`, `--directives`, `--force-complex`, `--no-screens`, `--light-review`, `--no-changelog`, `--auto-merge`, `--epic`, `--cluster`, `--informe`, `--ask`. Variables `B7_*`, `B8_*`, `B10_*`, `DRIVE_*`.
+- Topes de PR abiertos, candados por issue, interruptor `b7.STOP` y compuertas con `AskUserQuestion`.
+
+### Migración
+
+- `b8-swarm`, `b0-conversation-to-issues`, `b11-spec-exec` y `b-setup-or-fix` ya no existen. Un lote es `b10-ship` sobre Plan; las tareas nacen en Plan; la instalación en un repo está en el README.
+- `local-ci.sh --skip-check` ya no existe. Llama `local-ci.sh <dir> cambio`.
+- Un repo sin `ci.sh`: `bash scripts/local-ci.sh <repo> --crear-ci`.
+- Un worktree creado antes de 2.0.0 conserva el hook de presupuesto. Quítalo dentro del worktree: `git config --worktree --unset core.hooksPath`.
+
 ## [1.21.0] — 2026-11-17
 
 ### Cambio — layout plano del feature (slice-spec)

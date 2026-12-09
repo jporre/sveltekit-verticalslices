@@ -5,11 +5,12 @@
 set -euo pipefail
 
 PR="${1:?Uso: pr-context.sh <PR_NUMBER> [--light]}"
+case "$PR" in -h|--help) echo "Uso: pr-context.sh <PR_NUMBER> [--light]"; exit 0 ;; esac
 FORCE_LIGHT=0
 [ "${2:-}" = "--light" ] && FORCE_LIGHT=1
 
 # Meta una sola vez: sirve para PR_META y para el size-gate (adds+dels/files).
-META=$(gh pr view "$PR" --json number,title,body,author,state,baseRefName,headRefName,additions,deletions,changedFiles,labels,createdAt,url)
+META=$(gh pr view "$PR" --json number,title,body,author,state,baseRefName,headRefName,additions,deletions,changedFiles,headRefOid,createdAt,url)
 ADD=$(echo "$META" | jq -r '.additions // 0')
 DEL=$(echo "$META" | jq -r '.deletions // 0')
 NFILES=$(echo "$META" | jq -r '.changedFiles // 0')
@@ -53,7 +54,8 @@ echo "$DIFF"
 
 echo ""
 echo "=== PR_CHECKS ==="
-gh pr checks "$PR" 2>/dev/null || echo "(sin checks)"
+echo "HEAD_SHA=$(echo "$META" | jq -r '.headRefOid')"
+echo "$META" | jq -r '.body // ""' | grep -o 'LOCAL_CI=.*' | tail -1 | grep . || echo "(sin línea LOCAL_CI)"
 
 echo ""
 echo "=== CLASSIFY_FILES ==="
@@ -90,52 +92,11 @@ else
 fi
 
 echo ""
-echo "=== SCREEN_EVIDENCE ==="
-# Gate de evidencia visual (solo lectura del PR; la regla de severidad vive en el
-# SKILL): UI_TOUCHED por regex de archivos, BOT_PR por label auto-pr-bot, EVIDENCE
-# por comentarios del PR (marker b7:screen-review o comentario de attach.sh con PNG).
-if printf '%s\n' "$FILES" | grep -qE '(^|/)src/routes/|\.svelte$|\.remote\.ts$'; then
-  echo "UI_TOUCHED=true"
-else
-  echo "UI_TOUCHED=false"
-fi
-if echo "$META" | jq -e 'any(.labels[]?; .name == "auto-pr-bot")' >/dev/null; then
-  echo "BOT_PR=true"
-else
-  echo "BOT_PR=false"
-fi
-COMMENTS=$(gh pr view "$PR" --json comments)
-EVIDENCE=none
-SKIP_REASON=""
-if echo "$COMMENTS" | jq -e 'any(.comments[]?; (.body // "") | test("b7:screen-review=done") or (test("### .* Screenshots") and test("\\.png")))' >/dev/null; then
-  EVIDENCE=screenshots
-elif echo "$COMMENTS" | jq -e 'any(.comments[]?; (.body // "") | test("b7:screen-review=skipped"))' >/dev/null; then
-  EVIDENCE=skipped
-  # reason opcional (tolerante): marker viejo sin reason= emite EVIDENCE=skipped a secas
-  SKIP_REASON=$(echo "$COMMENTS" | jq -r '.comments[]?.body // ""' | grep -oE 'b7:screen-review=skipped reason=[a-z-]+' | head -1 | sed 's/.*reason=//' || true)
-fi
-if [ -n "$SKIP_REASON" ]; then
-  echo "EVIDENCE=skipped reason=$SKIP_REASON"
-else
-  echo "EVIDENCE=$EVIDENCE"
-fi
-
-echo ""
 echo "=== GATE_FINDINGS ==="
-# Findings mecánicos YA formateados (#61): b6 los copia tal cual al reporte, sin
-# turno de transcripción. Fix sin test: solo PRs humanos — en PRs de bot (b7) ya lo
-# reporta dod-check #8 y aquí sería un hallazgo duplicado.
-UI_T=false; printf '%s\n' "$FILES" | grep -qE '(^|/)src/routes/|\.svelte$|\.remote\.ts$' && UI_T=true
-BOT=false; echo "$META" | jq -e 'any(.labels[]?; .name == "auto-pr-bot")' >/dev/null && BOT=true
+# Findings mecánicos ya formateados: b6 los copia tal cual al reporte.
 GF=0
-if [ "$BOT" = false ] && printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec)\.'; then
+if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec)\.'; then
   echo "- **WARNING**: #$PR fix sin test de regresión — agregar un test que falle sin el fix, o justificar por qué no aplica"; GF=1
-fi
-if [ "$BOT" = true ] && [ "$UI_T" = true ]; then
-  case "$EVIDENCE" in
-    none) echo "- **BLOCKER**: #$PR PR de bot toca UI sin evidencia visual ni skip declarado — correr b7 paso 5 o declarar skip válido"; GF=1 ;;
-    skipped) echo "- **WARNING**: #$PR screen-review omitido${SKIP_REASON:+ ($SKIP_REASON)} — evaluar si el PR necesita evidencia visual antes del merge"; GF=1 ;;
-  esac
 fi
 [ "$GF" = 0 ] && echo "(ninguno)"
 
@@ -162,13 +123,3 @@ if [ -n "$MODIFIED" ]; then echo "$MODIFIED" | sed 's/^/MODIFIED: /'; fi
 if [ -n "$GONE" ]; then echo "$GONE" | sed 's/^/REMOVED: /'; fi
 if [ -z "$NEW$MODIFIED$GONE" ]; then echo "(sin simbolos exportados detectados)"; fi
 
-# CODEGRAPH: ok solo si el probe de b1 (informativo, nunca gate) responde ok;
-# cualquier otro estado (stale/missing/broken o sin probe) => absent.
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROBE="$SCRIPT_DIR/../../b1-add-worktree/scripts/codegraph-probe.sh"
-CG_STATUS=absent
-if [ -f "$PROBE" ]; then
-  st=$(bash "$PROBE" 2>/dev/null | tail -1 | sed -n 's/^CODEGRAPH_STATUS=\([a-z]*\).*/\1/p' || true)
-  if [ "${st:-}" = "ok" ]; then CG_STATUS=ok; fi
-fi
-echo "CODEGRAPH: $CG_STATUS"

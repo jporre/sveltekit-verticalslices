@@ -32,7 +32,7 @@ import { db } from '$lib/server/db'
 import { ta<Entity> } from '$lib/server/db/schema'
 import { eq } from 'drizzle-orm'
 
-import { requireUser } from '$lib/server/auth'  // guard transversal del repo — receta en b-setup-or-fix/references/base-setup.md §2 (b2 asume la base instalada)
+import { requireUser } from '$lib/server/auth'  // guard transversal del repo
 
 // List
 export const get_<entities> = query(async () => {
@@ -57,9 +57,11 @@ export const upsert_<entity> = form(upsertSchema, async (data) => {
       .set(data)
       .where(eq(ta<Entity>.id, data.id))
       .returning()
+    get_<entities>().refresh()
     return updated
   }
   const [created] = await db.insert(ta<Entity>).values(data).returning()
+  get_<entities>().refresh()
   return created
 })
 
@@ -69,6 +71,7 @@ export const delete_<entity> = command(
   async ({ id }) => {
     requireUser()
     await db.delete(ta<Entity>).where(eq(ta<Entity>.id, id))
+    get_<entities>().refresh()
   },
 )
 ```
@@ -112,7 +115,6 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
     if (!deleteId) return
     await delete_<entity>({ id })
     deleteId = null
-    get_<entities>.refresh()
     toast.success('Deleted')
   }
 </script>
@@ -166,7 +168,7 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
         class="flex flex-col gap-4"
         {...upsert_<entity>.enhance(async ({ form, submit }) => {
           try {
-            await submit().updates(get_<entities>)
+            await submit()
             form.reset()
             editingId = null
             toast.success(editingId ? 'Updated' : 'Created')
@@ -452,29 +454,29 @@ se rompe sola):
 
 ```typescript
 // data.remote.ts — crear pedido con sus líneas: UNA remote function, UNA transacción
-export const create_pedido = form(
-  requireUser(async (data) => {
-    const pedido = await db.transaction(async (tx) => {
-      const [p] = await tx.insert(pedidos).values({
-        cliente_id: data.cliente_id,
-        total: data.total,
-      }).returning();
-      await tx.insert(pedido_lines).values(
-        data.lines.map((l) => ({ ...l, pedido_id: p.id })),
-      );
-      return p;
-    });
-    return { id: pedido.id };
-  }),
-);
+export const create_pedido = command(pedidoSchema, async (data) => {
+  requireUser()
+  const pedido = await db.transaction(async (tx) => {
+    const [p] = await tx.insert(pedidos).values({
+      cliente_id: data.cliente_id,
+      total: data.total,
+    }).returning();
+    await tx.insert(pedido_lines).values(
+      data.lines.map((l) => ({ ...l, pedido_id: p.id })),
+    );
+    return p;
+  });
+  get_pedidos().refresh();
+  return { id: pedido.id };
+});
 ```
 
 Reglas: todo dentro de la transacción usa `tx` (nunca `db` mezclado — la parte con `db`
-queda fuera de la atomicidad); la remote function es la ÚNICA vía del cliente; reusa
-`onConflictDoUpdate` para upserts idempotentes en vez de select-then-insert.
+queda fuera de la atomicidad); el refresco va después de confirmar la transacción; la remote
+function es la ÚNICA vía del cliente; reusa `onConflictDoUpdate` para upserts idempotentes en
+vez de select-then-insert.
 
 ```svelte
-<!-- el cliente llama UNA vez -->
+<!-- el cliente llama UNA vez; el servidor ya refrescó get_pedidos -->
 await create_pedido({ cliente_id, total, lines })
-get_pedidos().refresh()
 ```

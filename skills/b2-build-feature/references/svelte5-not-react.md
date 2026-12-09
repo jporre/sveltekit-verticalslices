@@ -326,12 +326,12 @@ This is where React habits cause the most bugs. Read carefully.
 
 ```svelte
 <script>
-import {create_item, get_items} from './data.remote'
+import {create_item} from './data.remote'
 </script>
 
 <form
   {...create_item.enhance(async ({form, submit}) => {
-    await submit().updates(get_items)
+    await submit()
     form.reset()
   })}
 >
@@ -344,7 +344,7 @@ import {create_item, get_items} from './data.remote'
 
 ```svelte
 <script>
-import {upsert_item, get_items} from './data.remote'
+import {upsert_item} from './data.remote'
 import {toast} from 'svelte-sonner'
 
 let editingId = $state<string | null>(null)
@@ -363,7 +363,7 @@ function cancelEdit() {
 <form
   {...upsert_item.enhance(async ({form, submit}) => {
     try {
-      await submit().updates(get_items)
+      await submit()
       form.reset()
       editingId = null
       toast.success(editingId ? 'Updated' : 'Created')
@@ -387,7 +387,7 @@ For forms with conditional fields, dynamic sections, or multi-step flows:
 
 ```svelte
 <script>
-import {upsert_item, get_items} from './data.remote'
+import {upsert_item} from './data.remote'
 
 let name = $state('')
 let type = $state('simple')
@@ -395,7 +395,6 @@ let config = $state({})
 
 async function handleSubmit() {
   await upsert_item({name, type, config})
-  get_items.refresh()
   toast.success('Saved')
 }
 </script>
@@ -481,9 +480,9 @@ import Pencil from '@lucide/svelte/icons/pencil'
 <Button><Plus class="mr-2 h-4 w-4" /> Add</Button>
 ```
 
-## 11. Client-Side Filtering
+## 11. Filtering and Pagination
 
-Lista <1000 items: filtrar en cliente con `$derived` (anti-patrón y ejemplos: AP14 en `sveltekit-antipatterns.md`). 1000+ items o paginación: query server-side con parámetros:
+La base filtra, ordena y pagina. `$derived` es para estado de la interfaz, no para filtrar filas. La query recibe los parámetros:
 
 ```svelte
 let page = $state(1)
@@ -501,7 +500,7 @@ const result = $derived(await get_products({page, search, limit: 50}))
 | React to changes (DOM, timers)   | `$effect()`                               |
 | Fetch server data                | `$derived(await query())`                 |
 | Submit form data                 | `form.enhance()`                          |
-| Delete / toggle / one-off action | `command()` + `.refresh()`                |
+| Delete / toggle / one-off action | `command()` that calls `.refresh()` on the server |
 | Navigate to a page               | `<a href="...">` or `<Button href="...">` |
 | Navigate after action            | `goto('/path')`                           |
 | Pass content to child            | `{@render children()}`                    |

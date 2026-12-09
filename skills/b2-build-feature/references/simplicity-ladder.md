@@ -26,22 +26,9 @@ La escalera es un reflejo, no un proyecto de investigación. Dos peldaños sirve
 - **Dos opciones de stdlib del mismo tamaño:** la que es correcta en los edge cases. Perezoso = escribir menos código, no elegir el algoritmo más endeble.
 - **Pedido complejo:** entrega la versión perezosa y cuestiónala en la misma respuesta: "Hice X; Y lo cubre. ¿Necesitas X completo? Dímelo." Nunca te trabes en una respuesta que puedes defaultear.
 
-## El marcador `// ponytail:`
+## Atajos deliberados
 
-Una simplificación deliberada se marca con un comentario `ponytail:` — así se lee como **intención, no ignorancia**. Es la excepción sancionada a la regla de comentarios: **cero comentarios en el código, con solo dos excepciones — `// ponytail:` (atajo con techo nombrado) y TODO accionable** (referencia a tarea real, no "mejorar esto"). El código se nombra para leerse solo; si necesita comentario explicativo, el nombre o la estructura están mal.
-
-```ts
-// ponytail: filtro client-side, <1000 items. Si crece, mover a query con WHERE + índice.
-const visibles = $derived(items.filter(i => i.activo))
-```
-
-Si el atajo tiene un techo conocido (lock global, scan O(n²), heurística naive), el comentario **nombra el techo y el camino de upgrade**:
-
-```ts
-// ponytail: lock global; locks por-cuenta si el throughput molesta.
-```
-
-Sin techo riesgoso, basta `// ponytail: esto existe` para que el reviewer sepa que la simpleza es a propósito.
+Sin comentarios en `src/`. Un atajo con un techo conocido se anota en la documentación del feature: qué techo tiene y cuál es el camino de mejora.
 
 ## Output al terminar
 

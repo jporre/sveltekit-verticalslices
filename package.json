@@ -1,7 +1,7 @@
 {
   "name": "b-pipeline",
-  "version": "1.21.0",
-  "description": "Pipeline conversación -> issue -> PR -> merge para SvelteKit. Plugin dual: Claude Code (.claude-plugin/) y pi (manifest pi/).",
+  "version": "2.0.0",
+  "description": "Pipeline tarea de Plan -> PR revisado -> merge para SvelteKit, con lote coordinado y CI local por niveles. Plugin dual: Claude Code (.claude-plugin/) y pi (manifest pi/).",
   "license": "MIT",
   "keywords": [
     "pi-package",
@@ -9,7 +9,8 @@
     "github",
     "sveltekit",
     "worktree",
-    "code-review"
+    "code-review",
+    "itsaplan"
   ],
   "author": {
     "name": "Jean Pierre Porre",
@@ -17,10 +18,7 @@
   },
   "pi": {
     "extensions": ["./pi"],
-    "skills": ["./skills"],
-    "subagents": {
-      "agents": ["./pi-agents"]
-    }
+    "skills": ["./skills"]
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

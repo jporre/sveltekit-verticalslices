@@ -24,7 +24,7 @@ import { db } from '$lib/server/db'
 import { taItem } from '$lib/server/db/schema'
 import { eq } from 'drizzle-orm'
 
-import { requireUser } from '$lib/server/auth'  // guard transversal del repo — receta en b-setup-or-fix/references/base-setup.md §2 (b2 no redefine guards)
+import { requireUser } from '$lib/server/auth'  // guard transversal del repo
 
 export const get_items = query(async () => {
   requireUser()
@@ -44,9 +44,11 @@ export const upsert_item = form(upsertSchema, async (data) => {
   requireUser()
   if (data.id) {
     const [row] = await db.update(taItem).set(data).where(eq(taItem.id, data.id)).returning()
+    get_items().refresh()
     return { ok: true as const, row }
   }
   const [row] = await db.insert(taItem).values(data).returning()
+  get_items().refresh()
   return { ok: true as const, row }
 })
 ```
@@ -55,7 +57,7 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
 
 ```svelte
 <script lang="ts">
-  import { get_items, upsert_item } from './data.remote'
+  import { upsert_item } from './data.remote'
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -72,7 +74,7 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
       class="flex flex-col gap-4"
       {...upsert_item.enhance(async ({ form, submit }) => {
         try {
-          await submit().updates(get_items)
+          await submit()
           form.reset()
           toast.success('Guardado')
         } catch {
@@ -287,4 +289,4 @@ prefer a summary, in addition to (not instead of) per-field `issues()`.
 - [ ] Every field renders `fields.x.issues()` and sets `aria-invalid` — visible after an
       invalid submit, no gate hiding them.
 - [ ] Submit button `disabled={submitting}` only. NEVER `disabled={!isFormValid}`.
-- [ ] `toast.success(...)` on success via `.enhance`; `.updates(get_x)` refreshes the list.
+- [ ] `toast.success(...)` on success via `.enhance`; the server handler refreshes the list with `get_x(<same arguments>).refresh()`.

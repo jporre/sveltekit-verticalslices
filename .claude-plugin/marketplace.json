@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "b-pipeline-market",
-  "description": "Marketplace de b-pipeline: pipeline issue -> PR -> merge para SvelteKit.",
+  "description": "Marketplace de b-pipeline: pipeline tarea de Plan -> PR -> merge para SvelteKit.",
   "owner": {
     "name": "Jean Pierre Porre",
     "email": "jporre@bnex.cl"
@@ -9,8 +9,8 @@
   "plugins": [
     {
       "name": "b-pipeline",
-      "description": "Pipeline conversacion -> issue -> PR -> merge: genesis de issues (b0), triage, worktrees, build, commit, PR, review, orquestadores y cierre de una pasada.",
-      "version": "1.21.0",
+      "description": "Pipeline tarea de Plan -> PR revisado -> merge: una tarea (b7), lote coordinado (b10), CI local por niveles, worktrees, commit, PR, revisión y cierre.",
+      "version": "2.0.0",
       "source": "./"
     }
   ]

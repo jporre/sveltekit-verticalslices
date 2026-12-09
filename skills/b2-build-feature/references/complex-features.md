@@ -150,7 +150,6 @@ let activeTab = $state('general')
 
 async function handleSubmit() {
   await create_envio(formData)
-  get_envios.refresh()
   toast.success('Created')
 }
 </script>

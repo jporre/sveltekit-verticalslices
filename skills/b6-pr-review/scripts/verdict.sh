@@ -4,7 +4,7 @@ set -euo pipefail
 # verdict.sh — fuente única del veredicto de b6-pr-review (bash 3.2-safe).
 #
 # El veredicto se COMPUTA de los counts del reporte (no del juicio del modelo)
-# y hay UN solo lector del marker para b7/b9/b10 (antes: 4 variantes drifteadas).
+# y hay un solo lector del marker para b7/b9/b10.
 #
 # Regla de veredicto (determinística):
 #   blockers > 0            -> request-changes
@@ -21,8 +21,8 @@ set -euo pipefail
 #
 # Marker durable (última línea del reporte publicado en el PR):
 #   <!-- b6:verdict=approve|approve-with-changes|request-changes blockers=N warnings=M[ human=required] -->
-# El token human=required es opcional y va al final: los parsers viejos (que no lo
-# conocen) siguen matcheando el prefijo; su ausencia = no requerido.
+# El token human=required es opcional y va al final; su ausencia = no requerido.
+# Con human=required, b9 no fusiona: deja el PR abierto y dice el motivo.
 #
 # Subcomandos:
 #   check <report.md>   cuenta blockers/warnings/humans, computa verdict esperado,
@@ -60,7 +60,7 @@ verdict_for() {
 # Extrae el último marker de stdin. Imprime "verdict blockers warnings human" o vacío.
 parse_marker() {
   # lee stdin, emite: <verdict> <blockers> <warnings> <required|no> (una línea) del
-  # último marker. Markers viejos sin token human -> "no".
+  # último marker. Sin token human -> "no".
   # `|| true` en el grep: sin match no debe romper el pipeline bajo `pipefail`.
   { grep -oE 'b6:verdict=[a-z-]+ blockers=[0-9]+ warnings=[0-9]+( human=required)?' 2>/dev/null || true; } \
     | tail -1 \

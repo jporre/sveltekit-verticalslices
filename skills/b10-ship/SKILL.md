@@ -1,151 +1,117 @@
 ---
 name: b10-ship
-description: 'ENTRADA DEFAULT para resolver un issue ("resuelve el issue N") o drenar un epic ("procesa el epic N") hasta el merge. Idempotente. Parar en PR draft es b7; varias issues en un PR es b8.'
-allowed-tools: Bash, Read, Write, Skill, Agent, Workflow, AskUserQuestion, PushNotification
-# model: sin definir — hereda el de la sesión (alias no resuelven vía OpenRouter).
+description: 'Lote de tareas de Plan (una iniciativa o una lista `KEY-N`) hasta el merge, con subagentes en paralelo y la sesión como coordinador. También la salida a producción (bump de versión). Una sola tarea es b7.'
+allowed-tools: Bash, Read, Write, Skill, Agent
 ---
 
+# b10 — lote coordinado
 
-# b10-ship — issue → worktree cerrado
+La sesión es el coordinador. El coordinador reparte, revisa, fusiona, verifica una vez y cierra. No implementa tareas grandes y no delega tareas chicas.
 
-> **Multi-harness:** en pi, los mecanismos de Claude Code se mapean a equivalentes (`AskUserQuestion`→pregunta en texto, `Agent(subagent_type=…)`→tool `subagent`, `Skill(bN-…)`→`read` del SKILL.md de ese skill, `Workflow`→tool `subagent` con `workflowScript`, `PushNotification`→omitir). Tabla completa: README § *Instalación alternativa: pi*. En Claude Code todo funciona como está escrito.
-
-> SIN `context: fork` a propósito: este skill corre en el main loop porque necesita el tool `Workflow` (no existe en forks) y `AskUserQuestion` con el usuario presente. La aislación la dan los skills encadenados (b7 es fork; los agentes de Workflow son subagentes).
-
-## Argumentos
-
-```
-<issue>                  # modo single-issue
---epic=<N>               # modo epic: drena el grafo de sub-issues de N
---dry-run                # solo reporta qué haría (reconcile + plan), no ejecuta
---informe                # al cerrar, invocar informe-semanal --feature
---cluster                # en modo epic: olas independientes vía b8-swarm (1 PR combinado)
-```
-
-El estado canónico vive en GitHub (labels, comentarios con markers, PRs). **Recuperación universal: re-correr `/b10-ship <mismo arg>`** — la reconciliación salta a la fase pendiente.
-
-## Cadena single-issue
-
-### 0. Preflight + lock
+Plan es la fuente de verdad: qué hay que hacer, en qué estado está y qué espera a una persona. El PR tiene el código, la revisión y la evidencia de pruebas. El repo tiene `.b-pipeline/project.json` (clave `plan`: MCP, clave del proyecto e ids de columna; si falta, se crea como dice b7, paso 1).
 
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
-B10="$PLUGIN_ROOT/skills/b10-ship/scripts/run.sh"
-bash "$B10" preflight        # 20=killswitch, 12=gh auth, 18=tree sucio, 17=backpressure, 19=env-check, 2=script faltante
-bash "$B10" acquire-lock     # 21=otro run activo (stale a las 6h); emite B10_LOCK_TOKEN
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root")"
 ```
 
-- **exit 17 (backpressure, ≥3 PRs auto-pr-bot abiertos):** NO abortar a secas.
-  - **Modo epic con `epic-auto-merge` vigente** (label en el EPIC, actor humano no-bot vía `bp_label_event` — re-verificar en CADA corrida, el humano puede removerlo): auto-drenar. Orden: (1) correr `acquire-lock` ANTES de drenar (exit 21 → notificar y parar, JAMÁS drenar sin lock); (2) set drenable = PRs `auto-pr-bot` abiertos cuyo issue es sub-issue del epic Y veredicto b6 `blockers=0` — NUNCA PRs fuera del epic, NUNCA `blockers>0`, NUNCA el closing_slice; (3) drenar con `Skill b-pipeline:b9-close "<PR> --auto-merge --epic=<N>"` serial, uno a uno; `mergeable != MERGEABLE` → saltar ese PR (queda para humano) y seguir; algún check de CI en FAILURE o merge rechazado por branch protection → cortar el drenaje COMPLETO y notificar (en desatendido FAILURE nunca es "preguntar"); (4) re-correr `preflight`; si sigue en 17 (PRs foráneos o saltados sostienen el cap) → caer al caso general de abajo. `B7_MAX_OPEN_PRS=3` queda intacto como cota de PRs huérfanos.
-  - **Caso general:** listar los PRs abiertos (`gh pr list --label auto-pr-bot`) y ofrecer drenarlos primero (fase close sobre los que tengan aprobación — ver "drain-first"). El propio gate de merge humano es lo que destraba.
-- **exit 18 (working tree del repo principal sucio):** reportar los archivos y parar — b7/b8 abortarían igual a mitad de build.
-- **exit 20/21/12/19:** reportar y parar. **Tras exit 21 NO correr release-lock** — el lock es de otra sesión (puede estar legítimamente retenida en un gate humano).
-- Guardar `B10_LOCK_TOKEN` y liberar al terminar con `release-lock <token>` (éxito o falla). El token evita borrar el lock de otra sesión.
-- **TOCTOU residual:** b7 re-chequea backpressure y tree limpio en SU preflight; si b7 aborta sin sticky comment, la causa probable es ese preflight (estado cambió entre medio) — re-correr `/b10-ship N` reconcilia y reintenta.
+## Entrada
 
-### 1. Reconciliar
+`$ARGUMENTS` = `--iniciativa=<id>` o una lista `KEY-N KEY-M …`. Texto libre = indicaciones del usuario.
+
+Un pedido de lote ya autoriza terminar: merge, limpieza y cierre en Plan sin volver a preguntar.
+
+## 1. Leer el lote
+
+- Iniciativa: `list_issues` con `projectKey` e `initiativeId`. Lista: un `get_issue_by_number` por tarea.
+- Descarta las que están en una columna `completed` o `canceled`. Para una tarea en «Needs info», lee sus comentarios una vez (`list_issue_activity` con `filter: "comments"`): con respuesta nueva entra al lote; sin respuesta se descarta.
+- Una tarea con enlace `blocked_by` a otra del lote va después de esa.
+- Guarda cada tarea en `.b7/lote/<KEY-N>.md` (título, descripción, checklist). Ese archivo es lo que lee el implementador. No releas Plan después.
+
+Si una tarea no dice qué se quiere o cómo se comprueba, y no hay una lectura razonable: muévela a «Needs info» con la pregunta exacta (`update_issue` + `add_comment`) y sigue con las demás. Una tarea en «Needs info» no detiene el lote.
+
+## 2. Repartir
+
+- Un carril por carpeta de feature. Dos tareas que tocan la misma carpeta van al mismo carril, en orden.
+- Una tarea chica (un archivo, sin test nuevo) la hace el coordinador. No se delega.
+- Máximo 6 carriles a la vez. Con más tareas: segunda tanda cuando termine la primera.
+- Por carril, desde el repo principal: `bash "$PLUGIN_ROOT/skills/b1-add-worktree/scripts/setup-worktree.sh" "<feat|fix>/<KEY-N>-<slug>" --headless`.
+- Plan, una llamada a la vez y solo desde el coordinador: `update_issue` de cada tarea repartida a `plan.columns.started` (con `startDate` si está vacía). Si el lote es una iniciativa: `update_initiative` con `status: "active"`.
+
+Antes de fusionar nada, guarda la base del lote: `BASE_LOTE=$(git rev-parse "origin/$(git symbolic-ref --short refs/remotes/origin/HEAD | sed 's#origin/##')")`.
+
+## 3. Implementar en paralelo
+
+Un `Agent(subagent_type="general-purpose", model="sonnet")` por carril, todos en un solo mensaje. El modelo se declara siempre: un subagente sin modelo hereda el del coordinador.
+
+El encargo es corto y apunta a archivos. Plantilla:
+
+```
+Worktree: <ruta absoluta>. Rama: <rama>.
+Tareas, en este orden: <ruta .b7/lote/KEY-N.md> [, …]
+Reglas: lee y cumple <PLUGIN_ROOT>/skills/b7-issue-to-pr/references/carril.md. Guía de construcción: <PLUGIN_ROOT>/skills/b2-build-feature/SKILL.md.
+Entrega: un PR con título "KEY-N[, KEY-M] resumen". Tu mensaje final es el reporte que define carril.md.
+Entregas trabajo terminado. No dejes una lista de cosas para otro.
+```
+
+## 4. Revisar
+
+Por PR, un revisor independiente: `Agent(subagent_type="general-purpose", model="opus")` con este encargo:
+
+```
+Lee y sigue <PLUGIN_ROOT>/skills/b6-pr-review/SKILL.md con argumentos "<PR> --auto --light".
+No corras tests ni build: la evidencia es la línea LOCAL_CI del cuerpo del PR.
+Responde solo la línea B6_VERDICT y, si blockers>0, una línea por blocker con archivo y causa.
+```
+
+`blockers>0` → el mismo implementador (o el coordinador si es chico) arregla en ese PR y el revisor mira de nuevo, una vez. Los avisos menores se arreglan en ese PR o se rechazan con una razón. Ningún hallazgo se convierte en tarea ni en PR aparte.
+
+## 5. Fusionar y verificar una vez
+
+Fusiona en serie los PR con `blockers=0`: `gh pr merge <PR> --squash --delete-branch`. No corras CI entre un merge y otro. Un conflicto aditivo (CHANGELOG, listas) se resuelve en el momento; un conflicto de lógica vuelve a su carril.
+
+Con todo fusionado, una sola verificación sobre la rama principal actualizada:
 
 ```bash
-bash "$B10" reconcile <N>
+git pull --ff-only && CI_BASE="$BASE_LOTE" bash "$PLUGIN_ROOT/scripts/local-ci.sh" . integracion
 ```
 
-Saltar a la fase que indica `B10_PHASE=`:
+`LOCAL_CI=fail` → el coordinador arregla en un PR de corrección y repite. No se abre una tarea para eso.
 
-| B10_PHASE | Significado | Acción |
-| --- | --- | --- |
-| `done` | Issue cerrado | Reportar no-op. `B10_WORKTREE` (limpieza pendiente) → limpiar vía b9, sin preguntar. `B10_PR_ORPHAN` (PR abierto de un issue cerrado) → ofrecer resolverlo vía b9. |
-| `close` | PR con veredicto b6 `blockers=0` (o `B10_PR_MERGED`: mergeado con issue abierto) | Ir a fase 5 (close). |
-| `verify` | PR abierto sin review, o con veredicto `blockers>0` | Ir a fase 4 (verify). |
-| `build` | Worktree existe sin PR | Retomar build (fase 3). Si `B10_ZOMBIE=true`: ver "runs zombie". |
-| `blocked` | Deps abiertas (`B10_BLOCKED_BY`) o needs-info sin respuesta | Reportar y parar (en modo epic: seguir con otro issue). |
-| `triage` | Nada empezado (o needs-info con respuesta nueva) | Fase 2. |
+## 6. Cerrar en el mismo turno
 
-### 2. Triage — gate condicional
+Por tarea terminada, desde el coordinador y de a una llamada:
 
-**Fast-path (issues de b0):** si el reconcile emitió `B10_TRIAGE=ready complexity=<x> scope=<y>`, usar ese veredicto DIRECTO — no invocar b1 (haría lo mismo: leer esos labels). El gate complex de abajo aplica igual. Sin el token (issue foráneo, o con comentario humano nuevo):
+1. `update_checklist_item` con `done: true` solo en los ítems que el PR comprueba.
+2. `add_comment`: máximo tres frases, lenguaje de negocio, sin rutas ni código, con el link al PR.
+3. `update_issue` con `columnId` = `plan.columns.completed`.
+
+Lo que un carril dejó como pregunta para una persona: `update_issue` a `plan.columns.needs_info` + `add_comment` con la pregunta, quién responde, qué quedó hecho y cómo se retoma. Si la pregunta no pertenece a ninguna tarea del lote: `create_issue` en esa columna, con `initiativeId` del lote.
+
+Si todas las tareas de la iniciativa quedaron en `completed`: `update_initiative` con `status: "completed"`.
+
+Limpieza, desde el repo principal: `bash "$PLUGIN_ROOT/skills/b9-close/scripts/cleanup-worktree.sh" <ruta del worktree> --branch <rama>` por worktree, ramas locales borradas, ningún proceso en segundo plano, `git status` limpio en el repo principal.
+
+## 7. Reporte
+
+Una tabla: tarea, estado (`completed` | `needs-info` | `omitida`), PR. Después la línea `LOCAL_CI=...` de la verificación integrada. Después, una línea por tarea en «Needs info» con su pregunta. Nada más: sin recomendaciones, sin ofertas, sin «próximos pasos».
+
+```
+B10_DONE lote=<iniciativa|n tareas> completed=<n> needs_info=<n> prs=<n> ci=<pass|fail>
+```
+
+## Salida a producción
+
+Solo cuando el usuario pide publicar una versión, desplegar a producción o hacer un release. Nunca dentro de un lote.
 
 ```bash
-# vía Skill tool:
-Skill b-pipeline:b1-triage-issue "<N> --auto"
+bash "$PLUGIN_ROOT/scripts/local-ci.sh" . golive        # suite completa y build; una a la vez por máquina
 ```
 
-Parsear la última línea `TRIAGE_RESULT {...}`. **Fallback si falta:** leer labels del issue (`ready`/`needs-info`/`blocked`/`duplicate` + `simple`/`medium`/`complex`).
+Con `LOCAL_CI=pass nivel=golive`: el paso de versión del repo (por ejemplo `pnpm version patch`) y su script de imagen. El script de imagen del repo empieza con `bash "$PLUGIN_ROOT/scripts/local-ci.sh" . --verde golive || exit 1`: sin verde de ese árbol no se publica. Un commit que solo cambia `"version"` hereda el verde de su padre.
 
-- `verdict=ready` y complexity `simple|medium` → fase 3.
-- `verdict=ready` y complexity `complex` → **GATE**: b7 baila con complejidad complex por política propia. ANTES de preguntar, consultar el label `force-complex-ok` del issue: `bp_label_event <N> force-complex-ok` con actor humano no-bot Y `labeled_at` POSTERIOR al último comentario de triage (`## Evaluacion de Issue`) = decision "forzar" ya tomada (en modo epic la pone el batch post-triage — ver epic-mode.md) → `Skill b-pipeline:b7-issue-to-pr "<N> --lang=es --force-complex"` sin re-preguntar. Label de bot o anterior al triage → removerlo (stale) y seguir como si no existiera. Sin label válido: preguntar vía `AskUserQuestion`: "Issue #N es complex — ¿forzar b7 / construir interactivo (b2) / saltar?". Si elige forzar: `Skill b-pipeline:b7-issue-to-pr "<N> --lang=es --force-complex"` (b7 soporta el flag; los budgets siguen aplicando). En headless sin label válido: comentar en el issue, no tocar labels, parar.
-- `verdict=needs-info|blocked|duplicate|closed` → las preguntas/razones ya quedaron en el issue (las posteó b1). Notificar (PushNotification si está disponible) y parar. Reanudación: cuando el reporter responda, el próximo re-run detecta el comentario nuevo (`B10_NEEDS_INFO_ANSWERED=true`) y re-triagea solo.
+## Qué no hace b10
 
-### 3. Build
-
-**Carril b11:** si el reconcile emitió `B10_TRIAGE=… lane=b11`, NO invocar b7 — leer `references/lane-b11.md` y seguirlo (spec ejecutable + modelo barato; mismo contrato de salida `B7_DONE … lane=b11 exec_usd=… spec_turns=…`, las fases 4-5 no cambian). La SPEC la escribe un agente nuevo acotado, NUNCA un fork. Si el carril emite `LANE_FALLBACK=b7`, despachar b7 normal (abajo). Sin `lane=b11`:
-
-```bash
-Skill b-pipeline:b7-issue-to-pr "<N> --lang=es"
-```
-
-Parsear la última línea `B7_DONE issue=<N> pr=<url|none> status=<s>`. b7 puede anexar tokens opcionales: `lane=<S|M|L|b11>` (carril del run; ver b7 paso 1b — `b11` con `exec_usd=`/`spec_turns=` viene del carril de lane-b11.md) y `screens=<ok|skipped-<r>|fail|none>` (resultado del screen review; `none` = triage sin screens). Son informativos y el parser tolerante ya los cubre (tokens `k=v` desconocidos se ignoran) — no cambian el routing de esta fase, pero `screens` va al reporte final del run. **Fallback:** `bash "$B10" reconcile <N>` — si aparece `B10_PR`, el build terminó.
-
-- `status=ok` → fase 5 directamente en el happy path: el DoD de b7 (`dod-check`) ya certificó clean-tree, labels y veredicto b6 publicados — fase 4 solo corre en re-runs donde el reconcile saltó a build/verify (worktree o PR heredados de un run interrumpido).
-- `status=needs-human-review` → label ya puesto por b7; notificar y parar (worktree intacto para corrección humana).
-- `status=bailed|aborted` → leer la razón del sticky comment del issue; si es budget/no-progress → label `pipeline-failed` + comentario diagnóstico (fase, worktree, último error) y parar.
-
-### 4. Verify
-
-```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
-WT=<B10_WORKTREE si existe>
-[ -n "$WT" ] && bash "$PLUGIN_ROOT/skills/b1-add-worktree/scripts/assert-clean.sh" "$WT" --fix
-# exit 6 -> Skill b-pipeline:b3-git-commit en el worktree + push (el PR debe contener TODO)
-```
-
-Veredicto b6: buscar el marker en comentarios del PR (`B10_B6` del reconcile). Si `absent`:
-
-```bash
-Skill b-pipeline:b6-pr-review "<PR> --auto"
-```
-
-- `blockers=0` → fase 5.
-- `blockers>0` → b7 ya re-iteró lo que pudo; label `needs-human-review` al issue, comentar resumen de blockers, notificar y parar.
-
-### 5. Close
-
-```bash
-Skill b-pipeline:b9-close "<PR>"          # modo epic: "<PR> --ask" (ver epic-mode.md)
-```
-
-"Resuelve el issue N" pedido en sesión ya autoriza terminar: con revisión limpia b9 mergea y limpia sin preguntar (canal en sesión de su PASO 4). b9 trae todos los canales de aprobación y TODOS los guardrails de limpieza (rescue branch, multi-Closes, no force-remove). No duplicar nada de eso aquí.
-
-- Headless y sin label `merge-approved` → b9 deja `awaiting-approval` y aborta: notificar con URL del PR y parar. El próximo re-run salta directo a esta fase.
-- `B9_MERGED` → si se pasó `--informe`: `Skill informe-semanal "--feature <N>"`. Reportar.
-
-### 6. Cierre del run
-
-```bash
-bash "$B10" release-lock "$B10_LOCK_TOKEN"   # solo borra si el lock es de esta sesión
-```
-
-Última línea SIEMPRE:
-
-```
-B10_DONE issue=<N> phase_final=<done|stopped-at-*> pr=<url|none>
-```
-
-## Modo epic (`--epic=<N>`)
-
-Leer `references/epic-mode.md` ANTES de despachar — loop principal, drain-first con snapshot, paralelismo (triage/verify/wave-build), batch de aprobaciones por ola, cap dinámico de backpressure y gate de epic-review viven ahí.
-
-**Switch único — modo rápido:** si el epic trae `epic-auto-merge` vigente (actor humano no-bot; lo estampa b0 en el gate o el usuario a mano), el modo rápido se activa COMPLETO sin flags ni env vars: drenaje auto-merge + wave-build (`B7_PARALLEL=1` implícito, `B10_WAVE_MAX=4`) + cluster automático por scope + cap dinámico + screen-review solo donde se entrega pantalla (builds con `--no-screens --light-review --no-changelog --no-local-ci`; los issues con label `kind:ui` y el closing_slice van SIN `--no-screens`: son la entrega de la pantalla al usuario). Quitar el label del epic apaga todo y vuelve a secuencial+gates. Detalle en epic-mode.md ("Modo rápido").
-
-## Runs zombie
-
-`reconcile` emite `B10_ZOMBIE=true` si el heartbeat del worktree tiene >2h. También: `bash "$B10" janitor` lista todos (y se salta el barrido si hay CUALQUIER lock b7 fresco en el state dir — `b7.lock` o shard `b7-issue-<N>.lock` con `B7_PARALLEL=1`; un build corriendo NO es zombie aunque su heartbeat se atrase en fases largas como screen-review esperando login). **Nunca barrer con un build potencialmente vivo**: si hay duda (laptop suspendida, sesión colgada), preguntar al usuario antes del sweep. Acción del sweep: commit de lo que haya (`Skill b-pipeline:b3-git-commit`), push de la rama, label `pipeline-failed` + comentario diagnóstico en el issue (fase, worktree, último error de `.b7/iter-*.tail`), y recién ahí decidir re-run o escalar.
-
-## Reglas
-
-- **Solo decidir y encadenar.** Cero lógica de build/review/merge propia. Si un skill encadenado falla, NO improvisar su trabajo aquí.
-- **Gates:** solo los definidos en las fases. Nada más frena — no inventar gates nuevos.
-- **Parser:** si la línea machine-readable Y su fallback de labels/markers faltan, parar con diagnóstico — no adivinar.
-- **Notificar en cada freno** (PushNotification si disponible; siempre comentario/label en GitHub) — el usuario debe poder ver POR QUE se detuvo sin leer logs locales.
-- **`--dry-run`:** correr preflight + reconcile en single-issue, o `epic-state.sh` en modo epic (snapshot paralelo completo), reportar el plan de fases (incluida la clasificación closeable/buildable/blocked) y salir sin ejecutar nada.
-- **Una ola por sesión.** Cerrada una ola de ≥2 issues (o con screen-review), NO seguir a la siguiente en el mismo contexto: emitir `B10_WAVE_DONE ... next=<comando>` y pedir `/clear` + re-invocación. El estado vive en GitHub y en `.b7/state.json`, no en el contexto — ver "Reset de contexto entre olas" en `references/epic-mode.md`. Nunca proponer `/compact` para esto.
-- **Cero browser desde el main context.** Verificación visual es SIEMPRE `Agent(b-pipeline:b7-screen-review)` (usa `agent-browser` CLI, deja los PNG en disco). Prohibido abrir pantallas con las tools MCP de Chrome desde acá: cada screenshot queda en el contexto de la sesión y se re-lee en cada request hasta el final del epic.
+- No lanza coordinadores dentro de un carril. No lanza más de un revisor por PR.
+- No corre `golive` ni la suite completa para fusionar un lote.
+- No pregunta «¿fusiono?» ni «¿sigo?» después de un pedido de lote.
+- No escribe en Plan desde subagentes ni en paralelo.

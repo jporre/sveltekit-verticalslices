@@ -1,6 +1,6 @@
 ---
 name: b3-git-commit
-description: 'Commits conventional: agrupa el diff en commits lógicos y deja el working tree limpio. Al pedir commitear; lo encadenan b2/b7/b8/b9/b10.'
+description: 'Commits conventional: agrupa el diff en commits lógicos y deja el working tree limpio. Al pedir commitear; lo encadenan b2/b7/b9/b10.'
 allowed-tools: Bash
 ---
 
@@ -13,6 +13,8 @@ $ARGUMENTS
 ```
 
 Opcional: número de issue (ej `262` o `#262`). Si viene, agregar footer `Refs #N` al commit principal (o `Closes #N` si el usuario lo pide explícitamente — en el flujo b el `Closes` vive en el PR, no en el commit).
+
+Opcional: identificador de una tarea de Plan (ej `CUST-42`). Si viene, el mensaje de cada commit empieza con `KEY-N ` (ej `CUST-42 feat(ventas): agregar filtro por fecha`). Sin footer `Refs`.
 
 Tipos: feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert
 
@@ -44,8 +46,6 @@ Analyze the diff to determine:
 - **Type**: What kind of change is this?
 - **Scope**: What area/module is affected?
 - **Description**: One-line summary of what changed (present tense, imperative mood, <72 chars)
-
-Update CHANGELOG.md with user-facing changes (incluirlo en el commit que corresponda).
 
 ### 4. Execute Commit
 

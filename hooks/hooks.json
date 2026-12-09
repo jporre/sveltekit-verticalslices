@@ -5,7 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-root-marker.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-root-marker.sh",
+            "timeout": 5
           }
         ]
       }
@@ -16,11 +17,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-git-worktree-add.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-git-worktree-add.sh",
+            "timeout": 5
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-env-dump.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-env-dump.sh",
+            "timeout": 5
           }
         ]
       },
@@ -29,7 +32,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-env-dump.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/block-env-dump.sh",
+            "timeout": 5
           }
         ]
       }
@@ -40,7 +44,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/link-worktree-env.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/link-worktree-env.sh",
+            "timeout": 15
           }
         ]
       }

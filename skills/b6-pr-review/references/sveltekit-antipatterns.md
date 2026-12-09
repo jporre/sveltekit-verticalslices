@@ -157,7 +157,7 @@ import Plus from '@lucide/svelte/icons/plus'
 
 ## 10. Remote function mal ubicada (prohibido)
 
-Los archivos `.remote.ts` NO pueden estar dentro de `src/lib/server/` (el cliente los importa). Viven en `src/routes/<feature>/data.remote.ts`, en la raíz de la carpeta del feature. Una carpeta `server/` nueva dentro de `src/routes` también es hallazgo: no protege nada (el código server-only lleva sufijo `.server.ts`).
+Ningún archivo `.remote.ts` vive bajo `src/lib/`. Las remote functions van dentro de la carpeta del feature, con el layout que declara el CLAUDE.md del repo: plano (`src/routes/<feature>/data.remote.ts`) o con `server/` (`src/routes/<feature>/server/*.remote.ts`).
 
 ## 11. Query sin refresh después de mutación
 

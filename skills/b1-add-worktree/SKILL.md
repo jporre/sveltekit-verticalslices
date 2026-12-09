@@ -1,6 +1,6 @@
 ---
 name: b1-add-worktree
-description: 'Crea un git worktree aislado para una branch (argumento: nombre). Paso interno de b7/b8; directo solo si piden un worktree.'
+description: 'Crea un git worktree aislado para una branch (argumento: nombre). Paso interno de b7; directo solo si piden un worktree.'
 allowed-tools: Bash, AskUserQuestion
 context: fork
 ---
@@ -41,10 +41,10 @@ $ARGUMENTS
 
 4. **Ensure clean working tree**: Before running the script, run `bash <skill-dir>/scripts/assert-clean.sh . --fix` en el repo padre y actuar según exit code: `0` = continuar; `6` = código sin commitear — commitear primero (pedir confirmación al usuario); `7` = artefactos persistentes — revisarlos a mano con el usuario antes de seguir.
 
-5. **Env-check runtimes + DB — MANDATORY**: Before creating the worktree, verify the environment blockers that make `setup-worktree.sh` fail late (missing `pnpm`/`node`, DB unreachable). Run only the runtime and DB checks of b7's `env-check` (via `B_ENV_CHECKS=bin,db`); it emits one `B_ENV name=<check> status=ok|fail|warn hint=<action>` line per check and exits `19` if any hard check fails. If it exits non-zero, stop and report — do not attempt the worktree.
+5. **Env-check runtimes + DB — MANDATORY**: Before creating the worktree, verify the environment blockers that make `setup-worktree.sh` fail late (missing `pnpm`/`node`, DB unreachable). Run only the runtime and DB checks of `env-check.sh` (via `B_ENV_CHECKS=bin,db`); it emits one `B_ENV name=<check> status=ok|fail|warn hint=<action>` line per check and exits `19` if any hard check fails. If it exits non-zero, stop and report — do not attempt the worktree.
 
    ```bash
-   B_ENV_CHECKS=bin,db bash "<plugin-root>/skills/b7-issue-to-pr/scripts/guardrails.sh" env-check
+   B_ENV_CHECKS=bin,db bash "<plugin-root>/hooks/env-check.sh"
    ```
 
 6. **Run the script — MANDATORY**: You MUST invoke `setup-worktree.sh` exactly as shown. Do NOT call `git worktree add` directly, do NOT recreate the steps inline, do NOT skip ahead by symlinking `.env` or running `pnpm install` yourself. El script aprovisiona todo lo que el worktree necesita para quedar "ready for dev/test"; el detalle vive solo en el script.

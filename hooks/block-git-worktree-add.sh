@@ -1,39 +1,27 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash) — block direct `git worktree add` calls.
 #
-# Bundled with the b-pipeline plugin so the guard ships on every install (the old
-# guard lived in the user's global ~/.claude/hooks and never traveled with the plugin).
-#
 # Worktrees MUST be created via b1-add-worktree/setup-worktree.sh, which:
 #   - places the worktree under <parent>/worktrees/<slug>/
 #   - .env* symlinks from the parent (created by the link-worktree-env.sh PostToolUse hook)
 #   - picks a free dev port and writes dev.sh
 #   - runs pnpm install
-#   - installs the per-worktree pre-commit budget hook
-#   - writes .b7/worktree-ready.json marker (guardrails.sh verify-worktree checks it)
 #
-# A direct `git worktree add` skips all of that and yields an unusable worktree.
+# Allowed without setup-worktree.sh:
+#   - a temporary worktree: literal path under /tmp and no new branch (-b/-B). It is used to
+#     read or review another branch and needs no .env, port or install.
+#   - the three words inside a heredoc body (issue text, notes): that is text, not a command.
 #
-# The matcher in hooks.json already restricts this to Bash tool calls, so there is
-# no tool_name check here. setup-worktree.sh's own internal `git worktree add` runs
-# in a subprocess invisible to PreToolUse, so the legitimate path keeps working.
-#
-# Safety stance: this OVER-blocks (it also fires when a command merely mentions the
-# literal string, e.g. inside a grep pattern). For a guard, over-blocking is the safe
-# failure mode — dodge a false positive by not putting the literal three-word string
-# in the command, or by routing through setup-worktree.sh.
-
+# The matcher in hooks.json already restricts this to Bash tool calls. setup-worktree.sh's own
+# internal `git worktree add` runs in a subprocess invisible to PreToolUse.
 set -euo pipefail
 
-# Auto-ubicación: este script vive en <plugin-root>/hooks/, así que la raíz es el
-# directorio padre. No depende de CLAUDE_PLUGIN_ROOT ni de rutas de instalación.
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 input="$(cat)"
+# Fast exit: nothing to check without these two words.
+case "$input" in *worktree*add*) ;; *) exit 0 ;; esac
 
-# Extract the command. The Bash matcher guarantees this hook only runs for Bash, so we
-# only need tool_input.command. Prefer jq, then python3; if neither exists, scan the raw
-# payload (still safe — it can only over-block).
 if command -v jq >/dev/null 2>&1; then
   cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null || true)"
 elif command -v python3 >/dev/null 2>&1; then
@@ -42,27 +30,38 @@ else
   cmd="$input"
 fi
 
-# Match `git worktree add` with a word boundary before `git`, tolerating extra whitespace.
-if printf '%s' "$cmd" | grep -Eq '(^|[^[:alnum:]_/-])git[[:space:]]+worktree[[:space:]]+add'; then
-  # Escape hatch: allow when the command is invoking setup-worktree.sh (its own internal
-  # call, or a human pasting it inline).
+# A heredoc body (<<X … X) is text, not commands.
+_strip_heredocs() {
+  awk '
+    d != "" { t = $0; if (strip) sub(/^\t+/, "", t); if (t == d) d = ""; next }
+    { print; l = $0; gsub(/<<</, "   ", l)
+      if (match(l, /<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
+        h = substr(l, RSTART, RLENGTH); strip = (h ~ /^<<-/)
+        gsub(/^<<-?[ \t]*|["\047]/, "", h); d = h
+      }
+    }'
+}
+scmd="$(printf '%s\n' "$cmd" | _strip_heredocs)"
+
+if printf '%s\n' "$scmd" | grep -Eq '(^|[^[:alnum:]_/-])git[[:space:]]+worktree[[:space:]]+add'; then
   if printf '%s' "$cmd" | grep -q 'setup-worktree\.sh'; then
     exit 0
   fi
+  # Temporary worktree: every occurrence has a literal path under /tmp and no -b/-B.
+  temporal=1
+  while IFS= read -r occ; do
+    [ -z "$occ" ] && continue
+    if printf '%s' "$occ" | grep -Eq "[[:space:]][\"']?(/private)?/tmp/" && ! printf '%s' "$occ" | grep -Eq '[[:space:]]-[bB]([[:space:]]|$)'; then
+      continue
+    fi
+    temporal=0
+  done < <(printf '%s\n' "$scmd" | grep -Eo 'git[[:space:]]+worktree[[:space:]]+add[^;|&]*' || true)
+  [ "$temporal" = 1 ] && exit 0
   cat >&2 <<MSG
-BLOCKED: direct \`git worktree add\` is not allowed.
-
-Use b1-add-worktree instead:
-  bash "${PLUGIN_ROOT}/skills/b1-add-worktree/scripts/setup-worktree.sh" "<branch>" --headless
-
-Reason: direct \`git worktree add\` creates a worktree without:
-  - .env* symlinks (no secrets, dev server cannot connect to DB)
-  - dev.sh with a free port (collides with parent repo on 6025)
-  - pnpm install (no node_modules)
-  - per-worktree pre-commit budget hook
-  - .b7/worktree-ready.json marker (guardrails.sh verify-worktree will reject it)
-
-This was the root cause of the b7 #171 broken-worktree bug. Do not bypass.
+BLOCKED: direct \`git worktree add\` is not allowed for a working branch.
+Use:  bash "${PLUGIN_ROOT}/skills/b1-add-worktree/scripts/setup-worktree.sh" "<branch>" --headless
+It adds the .env* symlinks, a free dev port and the dependencies.
+Allowed directly: a temporary worktree under /tmp without -b (read or review another branch).
 MSG
   exit 2
 fi

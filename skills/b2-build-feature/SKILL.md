@@ -17,15 +17,15 @@ El camino más corto: **PostgreSQL arma el resultado -> una remote function lo e
 2. La primera línea de cada función es el guard: `requireUser()` o `requirePermission('verbo:sustantivo')`. La seguridad vive dentro de la función, no en el layout.
 3. Toda entrada se valida con zod. No confíes en un id que llega del cliente: compruébalo contra el usuario.
 4. SQL-first: PostgreSQL filtra, ordena, pagina, agrupa y calcula, y entrega la forma que la pantalla pinta, en el menor número de viajes. JavaScript no agrega ni vuelve a filtrar filas. Sin consultas dentro de un ciclo. Guía completa: `references/sql-first.md`.
-5. La página lee con `$derived(await get_x({ ...filtros }))`. Los filtros son `$state` (o la URL) y viajan como argumentos validados; al cambiar uno, la lectura se repite sola. El tipo de la pantalla es el retorno de la query.
-6. Después de un command, el servidor refresca cada lectura afectada con `.refresh()` explícito, con los mismos argumentos de la instancia que la pantalla usa. `.updates()` en el cliente solo para una actualización optimista con `.withOverride(...)`, junto con `requested(...)` en el servidor.
+5. La página lee con `$derived(await get_x({ ...filtros }))`. Los filtros son `$state` (o la URL) y viajan como argumentos validados; al cambiar uno, la lectura se repite sola. El tipo de la pantalla es el retorno de la query. Excepción: una pantalla de `bt1-data-table` lee `.current`, porque usa `.withOverride` y muestra el estado de carga.
+6. Después de un command o form, el refresco viaja en la misma respuesta. Si el servidor conoce los argumentos: `get_x(args).refresh()` después de la escritura. Si la query depende de filtros que solo conoce la página: el cliente pide `.updates(get_x)` (con `.withOverride(...)` si es optimista) y el servidor responde `await requested(get_x, 10).refreshAll()`.
 7. Un command que cambia permisos vacía las cachés de permisos y de sesión.
 8. Los formularios usan el form remoto con `field.as(...)`, y `.for(id)` cuando hay uno por registro. Sin la abstracción Form de shadcn-svelte.
 9. Estas reglas se comprueban con un test de estructura del repo, no con revisión manual.
 
 ## Colocation
 
-**The route folder IS the feature folder.** Todo el código de la pantalla vive en `src/routes/<feature>/`: página, remote functions, componentes y types. `src/lib/` queda mínimo: solo lo compartido de verdad (shadcn `$lib/components/ui`, `$lib/server/db`, auth, helpers que usan 3 features o más). Ningún `*.remote.ts` bajo `src/lib/`. Sin `src/lib/features/`, sin wrappers delgados.
+**The route folder IS the feature folder.** Todo el código de la pantalla vive en `src/routes/<feature>/`: página, remote functions y componentes. `src/lib/` queda mínimo: solo lo compartido de verdad (shadcn `$lib/components/ui`, `$lib/server/db`, auth, helpers que usan 3 features o más). Ningún `*.remote.ts` bajo `src/lib/`. Sin `src/lib/features/`, sin wrappers delgados.
 
 Layout interno: plano por defecto (`data.remote.ts` junto a `+page.svelte`). Si el `CLAUDE.md` del repo define otro layout dentro de la carpeta (`server/`, `ui/`, `tests/`, `docs/`), sigue ese.
 
@@ -173,7 +173,7 @@ detalle en `references/sveltekit-3-remote-functions.md`.
 
 **Step 3: Page** (`+page.svelte`) — la UI va directo en `+page.svelte`: importa `./data.remote`
 y componentes de `./`; sin wrapper `<Feature>Page.svelte`. Filtros en `$state` y query con `$derived(await get_x({ ...filtros }))`,
-form con `{...upsert_x.enhance(...)}` + `fields.as(...)`. El refresco lo hace el servidor: dentro del `form` o `command`, `get_x(<mismos argumentos>).refresh()` después de confirmar la transacción (`references/sveltekit-3-remote-functions.md`, sección «Caché, concurrencia y actualizaciones»). Sin `.updates()` en el cliente.
+form con `{...upsert_x.enhance(...)}` + `fields.as(...)`. El refresco sigue la regla 6 del contrato (`references/sveltekit-3-remote-functions.md`, sección «Caché, concurrencia y actualizaciones»).
 Una pantalla que lista, filtra o exporta registros usa el skill `bt1-data-table`: no armes la tabla a mano.
 
 **Step 4: Protección de página** — no crear `+page.server.ts`, `+layout.server.ts` ni `+page.ts`.

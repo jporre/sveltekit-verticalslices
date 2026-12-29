@@ -118,7 +118,7 @@ const KANBAN = {column: 'channel', lanes: CHANNEL_OPTS}
   never mutates the rows itself — **the page owns the write**:
 
 ```ts
-// <Feature>Page.svelte
+// +page.svelte
 async function moveOrder(row: OrderRow, lane: string) {
   const channel = lane as 'web' | 'phone' | 'store'
   await set_channel({id: row.id, channel}).updates(

@@ -50,6 +50,8 @@ let filtered = $derived(items.filter(i => i.active))
 
 `$derived` auto-tracks dependencies. No dependency arrays, no stale closure bugs.
 
+These examples are for local interface state. For rows that come from the database, the filter, the count and the ratio go in the query (`sql-first.md`).
+
 **Never assign to `$derived`** — it is read-only. If you need a mutable computed value, use `$state` and update it manually.
 
 ### Complex Derived (multi-step)
@@ -330,9 +332,8 @@ import {create_item} from './data.remote'
 </script>
 
 <form
-  {...create_item.enhance(async ({form, submit}) => {
-    await submit()
-    form.reset()
+  {...create_item.enhance(async (form) => {
+    if (await form.submit()) form.element.reset()
   })}
 >
   <input {...create_item.fields.name.as('text')} />
@@ -361,17 +362,21 @@ function cancelEdit() {
 </script>
 
 <form
-  {...upsert_item.enhance(async ({form, submit}) => {
+  {...upsert_item.enhance(async (form) => {
     try {
-      await submit()
-      form.reset()
-      editingId = null
-      toast.success(editingId ? 'Updated' : 'Created')
+      if (await form.submit()) {
+        form.element.reset()
+        toast.success(editingId ? 'Updated' : 'Created')
+        editingId = null
+      }
     } catch {
       toast.error('Error')
     }
   })}
 >
+  {#if editingId}
+    <input {...upsert_item.fields.id.as('hidden', editingId)} />
+  {/if}
   <input {...upsert_item.fields.name.as('text')} placeholder="Name" />
   <input {...upsert_item.fields.price.as('number')} placeholder="Price" />
   <button type="submit">{editingId ? 'Update' : 'Create'}</button>

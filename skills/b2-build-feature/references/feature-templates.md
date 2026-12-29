@@ -151,17 +151,22 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
     <Card.Content>
       <form
         class="flex flex-col gap-4"
-        {...upsert_<entity>.enhance(async ({ form, submit }) => {
+        {...upsert_<entity>.enhance(async (form) => {
           try {
-            await submit()
-            form.reset()
-            toast.success(editingId ? 'Updated' : 'Created')
-            editingId = null
+            if (await form.submit()) {
+              form.element.reset()
+              toast.success(editingId ? 'Updated' : 'Created')
+              editingId = null
+            }
           } catch {
             toast.error('Error saving')
           }
         })}
       >
+        <!-- The id travels only if an input carries it: without this, an edit creates a new row -->
+        {#if editingId}
+          <input {...upsert_<entity>.fields.id.as('hidden', editingId)} />
+        {/if}
         <div class="grid gap-2">
           <Label for="name">Name</Label>
           <Input {...upsert_<entity>.fields.name.as('text')} id="name" placeholder="Name" />
@@ -205,7 +210,7 @@ pages and counts in one statement; the page only holds the filter state.
 ### Additional in `data.remote.ts`
 
 ```typescript
-import { and, desc, eq, ilike, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike } from 'drizzle-orm'
 import { error } from '@sveltejs/kit'
 
 const filterSchema = z.object({
@@ -215,22 +220,23 @@ const filterSchema = z.object({
 })
 const PAGE_SIZE = 50
 
-// One trip: the page of rows and the total of the filtered set (count(*) over()).
-// `and()` skips the filters that are undefined.
+// One statement: the page of rows, and the total of the filtered set as a scalar
+// subquery (db.$count). `and()` skips the filters that are undefined.
 export const get_<entities> = query(filterSchema, async ({ search, status, page }) => {
   requireUser()
+  const where = and(
+    search ? ilike(ta<Entity>.name, `%${search}%`) : undefined,
+    status ? eq(ta<Entity>.status, status) : undefined,
+  )
   const rows = await db
     .select({
       id: ta<Entity>.id,
       name: ta<Entity>.name,
       status: ta<Entity>.status,
-      total: sql<number>`count(*) over()`.mapWith(Number),
+      total: db.$count(ta<Entity>, where),
     })
     .from(ta<Entity>)
-    .where(and(
-      search ? ilike(ta<Entity>.name, `%${search}%`) : undefined,
-      status ? eq(ta<Entity>.status, status) : undefined,
-    ))
+    .where(where)
     .orderBy(desc(ta<Entity>.createdAt))
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE)
@@ -244,6 +250,7 @@ export const get_<entity> = query(
   async ({ id }) => {
     requireUser()
     const item = await db.query.ta<Entity>.findFirst({
+      columns: { id: true, name: true, status: true },
       where: (t, { eq }) => eq(t.id, id),
     })
     if (!item) error(404, { message: 'No encontrado', code: 'NOT_FOUND' })
@@ -328,7 +335,7 @@ export const get_<entity> = query(
 PostgreSQL computes every indicator in one pass over the table, the percentage included.
 The page shows numbers; it does no arithmetic.
 
-### `data.remote.ts`
+### Additional in `data.remote.ts`
 
 ```typescript
 import { count, eq, sql } from 'drizzle-orm'
@@ -360,6 +367,11 @@ export const get_dashboard_stats = query(
   let category = $state<string | null>(null)
   const stats = $derived(await get_dashboard_stats({ category }))
 </script>
+
+<select class="mb-4 rounded border px-3" onchange={(e) => (category = e.currentTarget.value || null)}>
+  <option value="">All</option>
+  <!-- TODO: one option per category -->
+</select>
 
 <div class="grid gap-4 md:grid-cols-3">
   <Card.Root>
@@ -427,8 +439,9 @@ import HistoryTab from './HistoryTab.svelte'
 </Tabs.Root>
 ```
 
-Each tab is a separate component in the route folder (PascalCase) that
-imports its remote functions from `./data.remote`. Keep tabs independent — each manages its own data.
+Start with the tabs inline in `+page.svelte`. Move a tab to its own component (PascalCase, in the
+route folder, as above) only when the page no longer reads in one pass. Each tab component imports
+its remote functions from `./data.remote` and manages its own data.
 
 ## Template 5: Escritura multi-tabla (padre + hijos en una operación)
 

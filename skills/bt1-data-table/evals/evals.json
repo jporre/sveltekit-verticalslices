@@ -5,7 +5,7 @@
       "id": 0,
       "name": "invoices-explicit-spec",
       "prompt": "In our SvelteKit app I need a data table for invoices. Each invoice has: issue date, invoice number, client name, amount, currency, and a paid boolean. The table should let me sort columns, filter by date range and by client, search across everything, hide/show columns, and export to Excel. Put it under a new `facturas` feature.",
-      "expected_output": "A `facturas` route folder: data.remote.ts (row + result types exported, query with count + cap + truncated), +page.svelte (fetch + boundary), FacturasTable.svelte (receives rows). Infra files copied into $lib/components/ui/data-table/. A route. Date column uses dateRange filter + explicit sortFn, client column faceted, paid column boolean filter + bool() cell, all cell values escaped. createTablePrefs + exportTableXlsx + meta.export used. Type-checks clean.",
+      "expected_output": "A `facturas` route folder: data.remote.ts (row + result types exported, query with total + cap + truncated), +page.svelte (fetch + boundary), FacturasTable.svelte (receives rows). Infra files copied into $lib/components/ui/data-table/. A route. Date column uses dateRange filter + explicit sortFn, client column faceted, paid column boolean filter + bool() cell, all cell values escaped. createTablePrefs + exportTableXlsx + meta.export used. Type-checks clean.",
       "files": [],
       "assertions": [
         {
@@ -22,7 +22,7 @@
         },
         {
           "id": "result_shape_truncation",
-          "text": "The remote function does count-then-capped-fetch and returns { rows, total, returned, truncated, cap }"
+          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
         },
         {
           "id": "cells_escape_html",
@@ -71,7 +71,7 @@
         },
         {
           "id": "result_shape_truncation",
-          "text": "The remote function does count-then-capped-fetch and returns { rows, total, returned, truncated, cap }"
+          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
         },
         {
           "id": "cells_escape_html",
@@ -120,7 +120,7 @@
         },
         {
           "id": "result_shape_truncation",
-          "text": "The remote function does count-then-capped-fetch and returns { rows, total, returned, truncated, cap }"
+          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
         },
         {
           "id": "cells_escape_html",
@@ -177,7 +177,7 @@
       "id": 4,
       "name": "tickets-kanban-grouping",
       "prompt": "Quiero una pantalla de tickets de soporte con el skill de data tables: tabla con filtros y export, pero además poder agrupar por estado o por agente, y un tablero kanban por estado donde arrastrar un ticket cambie su estado. Campos: id, fecha de creación, asunto, solicitante, estado (abierto/en_progreso/cerrado), prioridad, agente asignado.",
-      "expected_output": "One feature with the bt1 stack. data.remote.ts has get_tickets (query, count + cap + truncated, rows with string id) and set_estado (command that writes and then calls `await requested(get_tickets, N).refreshAll()`). The table registers columnGroupingFeature/createGroupedRowModel, rowExpandingFeature/createExpandedRowModel and rowAggregationFeature, sets autoResetExpanded: false, marks date/id/subject columns enableGrouping: false, and keeps VIEWS = table + kanban with KANBAN = {column: 'estado', lanes: [abierto, en_progreso, cerrado]}. The page reads `$derived(get_tickets(filters))` + `.current` and passes onMove that calls set_estado(...).updates(q.withOverride(...)). Header drag-and-drop uses prefs.moveTo. Type-checks clean.",
+      "expected_output": "One feature with the bt1 stack. data.remote.ts has get_tickets (query, total + cap + truncated, rows with string id) and set_estado (command that writes and then calls `await requested(get_tickets, N).refreshAll()`). The table registers columnGroupingFeature/createGroupedRowModel, rowExpandingFeature/createExpandedRowModel and rowAggregationFeature, sets autoResetExpanded: false, marks date/id/subject columns enableGrouping: false, and keeps VIEWS = table + kanban with KANBAN = {column: 'estado', lanes: [abierto, en_progreso, cerrado]}. The page reads `$derived(get_tickets(filters))` + `.current` and passes onMove that calls set_estado(...).updates(q.withOverride(...)). Header drag-and-drop uses prefs.moveTo. Type-checks clean.",
       "files": [],
       "assertions": [
         {

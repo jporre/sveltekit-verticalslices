@@ -55,8 +55,9 @@ warn() { echo "WARNING:   $*"; warnings=$((warnings + 1)); }
 while IFS=$'\t' read -r status path rest; do
   [ -z "${status:-}" ] && continue
   # Renombrados (Rxxx) traen 'path' = origen y 'rest' = destino.
+  old=""
   case "$status" in
-    R*) path="$rest"; status="A" ;;
+    R*) old="$path"; path="$rest"; status="A" ;;
   esac
   [ -z "${path:-}" ] && continue
   base="$(basename "$path")"
@@ -71,7 +72,7 @@ while IFS=$'\t' read -r status path rest; do
   case "$path" in
     src/*.remote.ts)
       if [ -f "$path" ]; then
-        js="$({ git diff "$MB" -- "$path"; git ls-files --error-unmatch "$path" >/dev/null 2>&1 || sed 's/^/+ /' "$path"; } \
+        js="$({ git diff -M "$MB" -- ${old:+"$old"} "$path"; git ls-files --error-unmatch "$path" >/dev/null 2>&1 || sed 's/^/+ /' "$path"; } \
           | grep -cE '^\+[^+].*\.(filter|reduce|sort)\(' || true)"
         if [ "${js:-0}" -gt 0 ]; then
           warn "${js} línea(s) nuevas con .filter/.reduce/.sort en un remote — filtrar, sumar y ordenar va en la consulta (sql-first.md): $path"

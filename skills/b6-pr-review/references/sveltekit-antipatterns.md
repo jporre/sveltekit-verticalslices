@@ -46,17 +46,17 @@ const items = $derived(await get_items())
 ```svelte
 <!-- MAL -->
 <script>
-let items = $state([])
-let filtered = $state([])
+let selectedIds = $state([])
+let selectedCount = $state(0)
 $effect(() => {
-  filtered = items.filter(i => i.active)
+  selectedCount = selectedIds.length
 })
 </script>
 
 <!-- BIEN -->
 <script>
-let items = $state([])
-let filtered = $derived(items.filter(i => i.active))
+let selectedIds = $state([])
+let selectedCount = $derived(selectedIds.length)
 </script>
 ```
 
@@ -178,7 +178,7 @@ export const mark_done = command(schema, async ({ id }) => {
 })
 ```
 
-Una actualización optimista (`.withOverride(...)`) es el único caso con `.updates(...)` en el cliente, junto con `requested(...)` en el servidor.
+Si la query tiene filtros que el servidor no conoce, el cliente pide `.updates(get_x)` y el servidor responde con `requested(get_x, N).refreshAll()`; `.withOverride(...)` se agrega para una actualización optimista.
 
 ## 12. try/catch envolviendo error() o redirect()
 

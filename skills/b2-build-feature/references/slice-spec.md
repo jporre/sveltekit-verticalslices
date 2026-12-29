@@ -35,6 +35,9 @@ Otros archivos se agregan en la misma carpeta solo cuando hacen falta:
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `NombreComponente.svelte`                   | Un bloque se repite dentro del feature, o `+page.svelte` ya no se lee de una pasada |
 | `schemas.ts`                                | El cliente necesita el schema zod (validación `preflight` de un formulario)         |
+| `constantes.ts`                             | Opciones de select, labels de estados o config fija del feature                     |
+| `nombre.remote.ts`                          | `data.remote.ts` supera 300 líneas o 15 funciones exportadas                        |
+| `nombre.svelte.ts`                          | Estado que leen 3 o más componentes del feature (`url-synced-state.md`)             |
 | `nombre.server.ts`                          | Lógica de servidor que no cabe con claridad en `data.remote.ts`                     |
 | `*.spec.ts`, `*.svelte.spec.ts`, `*.e2e.ts` | Tests, junto al archivo que prueban                                                 |
 | `README.md` o `docs/`                       | Hay una decisión o un porqué que el código no explica                               |

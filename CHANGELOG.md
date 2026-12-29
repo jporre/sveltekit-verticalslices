@@ -14,15 +14,18 @@ Un feature son dos archivos y PostgreSQL hace el procesamiento de datos. Las ins
 ### Cambiado
 
 - b2: un feature son dos archivos, `+page.svelte` y `data.remote.ts`. Desaparece el paso «Types» y el archivo `<feature>-types.ts`: el tipo de la pantalla es el retorno de la query, y si un componente necesita nombrarlo se exporta con `export type` desde `data.remote.ts`. El paso 1 ahora es anotar la forma de los datos que la pantalla muestra.
-- b2, contrato de remote functions: la regla 4 es SQL-first y hay una regla nueva de lectura reactiva (`$derived(await ...)` con filtros en `$state`). La regla de refresco aclara el único caso de `.updates()` en el cliente: una actualización optimista con `.withOverride(...)`. Si un skill externo contradice el contrato, gana el contrato.
-- Plantillas de b2: la 1 no tiene archivo de types, pide solo las columnas que muestra y confirma el borrado con `AlertDialog`. La 2 filtra, pagina y cuenta en una sola sentencia (`count(*) over()`), y el campo de búsqueda pide al confirmar, no por tecla. La 3 calcula conteos y porcentaje en una pasada con `count(*) filter (where ...)`; antes hacía tres consultas y la división en JavaScript.
+- b2, contrato de remote functions: la regla 4 es SQL-first y hay una regla nueva de lectura reactiva (`$derived(await ...)` con filtros en `$state`). La regla de refresco cubre los dos casos: si el servidor conoce los argumentos, `get_x(args).refresh()`; si la query depende de filtros que solo conoce la página, el cliente pide `.updates(get_x)` y el servidor responde con `requested(get_x, N).refreshAll()`. Antes prohibía `.updates()`, y una query con filtros no tenía cómo refrescarse. Si un skill externo contradice el contrato, gana el contrato.
+- Plantillas de b2: la 1 no tiene archivo de types, pide solo las columnas que muestra y confirma el borrado con `AlertDialog`. La 2 filtra, pagina y cuenta en una sola sentencia (el total es una subconsulta escalar, `db.$count`: 20 ms contra 260 ms de `count(*) over()` sobre 666.000 filas filtradas), y el campo de búsqueda pide al confirmar, no por tecla. La 3 calcula conteos y porcentaje en una pasada con `count(*) filter (where ...)`; antes hacía tres consultas y la división en JavaScript.
 - b6: el anti-patrón 14 se invierte. Antes marcaba como error filtrar en el servidor conjuntos chicos y pedía filtrar en el navegador; ahora marca las filas procesadas en JavaScript. El anti-patrón 11 pide el refresco en el servidor, no en el componente. El Área 2 revisa las señales de `sql-first.md` y los archivos de más en un feature, y acepta la plantilla `sql` de Drizzle para lo que el builder no expresa (`sql.raw` con un valor del cliente es BLOCKER).
-- bt1: los types de fila y de resultado se exportan desde `data.remote.ts`, sin `types.ts`. La tabla sigue explorando en el navegador un conjunto con tope; es la excepción documentada. Los indicadores fuera de la tabla siguen `sql-first.md`.
+- bt1: los types de fila y de resultado se exportan desde `data.remote.ts`, sin `types.ts`. La query trae las filas y el total en una sentencia; antes eran dos. La tabla sigue explorando en el navegador un conjunto con tope; es la excepción documentada. Los indicadores fuera de la tabla siguen `sql-first.md`.
 - README: el bloque de `CLAUDE.md` para un repo trae el layout de dos archivos por defecto.
 
 ### Corregido
 
 - Plantilla 1 de b2: `handleDelete` usaba una variable `deleteId` sin declarar, y el aviso después de guardar siempre decía «Created».
+- Formularios (plantilla 1, `forms-recipe.md`, `svelte5-not-react.md`): el callback de `.enhance` recibe la instancia del form (`async (form) => { if (await form.submit()) form.element.reset() }`). La forma anterior, `({ form, submit })`, falla en el SvelteKit actual. Al editar, el `id` viaja en un input oculto; sin él, editar creaba un registro nuevo.
+- `url-synced-state.md` leía el valor inicial desde `load()`; ahora lo lee de `page.url.searchParams`.
+- `slice-spec.md`: la tabla de archivos permitidos suma constantes, un segundo remote por tamaño y estado compartido (`.svelte.ts`), que el propio spec ya pedía en otras secciones.
 - bt1: `EXAMPLE-Page.svelte` importaba los types desde `../types` y su encabezado nombraba un `<Feature>Page.svelte` que ya no existe; el eval describía el layout con `ui/`.
 
 ## [2.0.0] — 2026-12-09

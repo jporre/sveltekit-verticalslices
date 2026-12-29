@@ -156,7 +156,7 @@ bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" "$(gh pr view
 # → SLICE_CHECK ok | SLICE_CHECK violations=<n>
 ```
 
-Cada `VIOLATION` es un finding de arquitectura (BLOCKER/WARNING según el punto 2 de abajo).
+Cada `VIOLATION` es un finding de arquitectura (BLOCKER/WARNING según el punto 2 de abajo). Cada `WARNING` del script se confirma leyendo la línea; si es real, es finding WARNING.
 El juicio LLM cubre lo que el script no ve (duplicación, indirección, código muerto).
 
 **Gate mecánico (fix sin test):** copiar las líneas de `GATE_FINDINGS` del contexto TAL CUAL al reporte (`(ninguno)` = sin findings). No re-derivarlas.
@@ -165,7 +165,7 @@ Evalúa:
 
 1. **Simplicidad (lente de la escalera perezosa)**: ¿El código es directo o hay sobre-ingeniería? Lente — ¿pasaron de largo un peldaño que aguantaba? (¿una abstracción nueva donde la stdlib/SvelteKit/una dep ya instalada bastaba? ¿un service layer para CRUD simple? ¿una dependencia nueva para lo que son unas líneas?). Banderas concretas:
    - **Indirección innecesaria** (el antipatrón que más molesta): `query → función → abstracción Drizzle → otra función → query`. La remote function debe hacer la query Drizzle directo; cada salto intermedio sin lógica real es WARNING.
-   - **SQL-first**: PostgreSQL procesa, la página lee con `$derived(await get_x({ ...filtros }))`. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL): JavaScript que filtra, suma o agrupa filas, consulta dentro de un ciclo, varias consultas donde una alcanza, filas traídas para filtrarlas en el navegador, consulta nueva sobre tabla grande sin plan medido.
+   - **SQL-first**: PostgreSQL procesa, la página lee con `$derived(await get_x({ ...filtros }))`. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` (conjunto con tope explorado en el navegador).
    - **Abstracción de una sola implementación**: interfaz/factory/wrapper con un solo uso → WARNING (borrarlo simplifica).
    - **Helpers que envuelven una llamada**: una función que solo reenvía a otra → inline.
    - **Prosa de más**: comentarios que explican el QUÉ (el código ya lo dice), docstrings de párrafos, comentarios que referencian el task/PR. SUGGESTION para borrarlos. Un atajo deliberado se anota en la documentación del feature, no en el código.
@@ -182,7 +182,7 @@ Evalúa:
    - Lucide con deep imports (`import Plus from '@lucide/svelte/icons/plus'`)
    - snake_case para remote functions, PascalCase para componentes
    - Drizzle: query builder tipado para CRUD y listados; plantilla `sql` con valores interpolados para lo que el builder no expresa (CTE, ventanas, `filter`, `jsonb`). `sql.raw` con un valor del cliente es BLOCKER
-4. **Tipos**: ¿Los tipos son adecuados? ¿Hay `any` injustificados? ¿El tipo de la pantalla sale del retorno de la query (no re-declarar interfaces a mano)?
+4. **Tipos**: ¿Los tipos son adecuados? ¿Hay `any` injustificados? ¿El tipo de la pantalla sale del retorno de la query (no re-declarar interfaces a mano; con `db.execute` el tipo se declara en `data.remote.ts`)?
 5. **Complejidad innecesaria**: ¿Hay código que podría ser más simple? Usar la tabla de CLAUDE.md y `../b2-build-feature/references/simplicity-ladder.md` como guía:
    - `goto()` donde bastaba un `href`
    - Resultado de una query copiado a `$state` o recalculado en JavaScript (debería venir listo de la consulta)
@@ -232,7 +232,7 @@ La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatte
 
 **En archivos TYPESCRIPT** (`.ts`): 12. `try/catch` envolviendo `error()` o `redirect()` de SvelteKit 13. Errores sin estructura (`error(400, 'string')` en vez de `error(400, { message, code })`)
 
-**En archivos SVELTE_COMPONENT y REMOTE_FUNCTION**: 14. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta
+**En archivos SVELTE_COMPONENT y REMOTE_FUNCTION**: 14. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta (excepción: la tabla de `bt1-data-table`)
 
 Cada anti-patrón encontrado es al menos WARNING (BLOCKER si causa bugs).
 

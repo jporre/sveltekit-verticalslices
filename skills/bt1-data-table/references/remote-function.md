@@ -22,7 +22,8 @@ export type OrdersResult = {
 ```
 
 `total` vs `returned` is what powers the truncation warning. Without it the user
-silently gets a partial dataset and trusts it. Count first, then fetch.
+silently gets a partial dataset and trusts it. The total comes in the same
+statement as the rows, as a scalar subquery (`db.$count`).
 
 **Every row needs a stable `id`** (the primary key, as a string). The table
 uses it as `getRowId` — keys for rows, cards and expanded groups — and the
@@ -35,8 +36,20 @@ import { query, command, requested } from '$app/server'
 import { z } from 'zod'
 import { db } from '$lib/server/db'
 import { orders } from '$lib/server/db/schema'
-import { and, count, desc, eq, gte, lte, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, lte, type SQL } from 'drizzle-orm'
 // import your project's auth + security helpers
+
+// `id: string` first, then one field per column, nullable as the DB allows.
+export type OrderRow = {
+  id: string
+  createdAt: Date | null
+  code: string | null
+  channel: string | null
+  customer: string | null
+  amount: number | null
+  delivered: boolean | null
+  notes: string | null
+}
 
 const CAP = 50_000
 
@@ -56,16 +69,16 @@ export const get_orders = query(filtersSchema, async (params): Promise<OrdersRes
   const conds: SQL[] = [gte(orders.fechaProceso, params.from), lte(orders.fechaProceso, params.to)]
   const where = and(...conds)
 
-  // 3. COUNT first — cheap, and it tells us whether to warn about truncation.
-  const [countRow] = await db.select({ n: count() }).from(orders).where(where)
-  const total = Number(countRow?.n ?? 0)
-  if (total === 0) return { rows: [], total: 0, returned: 0, truncated: false, cap: CAP }
-
-  // 4. FETCH — capped. orderBy gives a stable default order for the table.
+  // 3. FETCH — ONE statement: the capped rows, plus the total of the filtered set
+  //    as a scalar subquery (it tells us whether to warn about truncation).
+  //    orderBy gives a stable default order for the table.
+  const dbRows = await db
+    .select({ id: orders.id, /* ...the exact columns the row type needs */ total: db.$count(orders, where) })
+    .from(orders).where(where).orderBy(desc(orders.createdAt)).limit(CAP)
+  const total = dbRows[0]?.total ?? 0
   const truncated = total > CAP
-  const dbRows = await db.select({ /* exact columns the row type needs */ }).from(orders).where(where).orderBy(desc(orders.createdAt)).limit(CAP)
 
-  // 5. MAP — db row -> UI row type. Coerce anything the client shouldn't see raw
+  // 4. MAP — db row -> UI row type. Coerce anything the client shouldn't see raw
   //    (e.g. JSON columns) to a plain string here. `id` must be a string.
   const rows: OrderRow[] = dbRows.map(r => ({ id: String(r.id), /* ... */ }))
 
@@ -123,9 +136,8 @@ every keystroke is instant — no round-trip — and export covers the whole set
   per lane want a lower cap or tighter page filters.
 - **Not a fit:** millions of rows, or data that must be paged on the server.
   Then build true server-side pagination instead — a different pattern, not
-  this skill. (The project's CLAUDE.md notes the general rule: client filtering
-  for small sets, server for "miles de registros o paginación real". This table
-  is the deliberate middle ground — a bounded export/exploration tool.)
+  this skill. (This table is the only exception to SQL-first: a bounded
+  export/exploration tool.)
 - **Outside the table, SQL-first applies:** indicators, totals or charts that
   the screen shows next to the table come computed from PostgreSQL in their own
   `query` (`../../b2-build-feature/references/sql-first.md`), not from a

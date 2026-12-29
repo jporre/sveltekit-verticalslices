@@ -1,6 +1,6 @@
-# Complex Features (8+ files, multiple screens)
+# Complex Features (4+ screens)
 
-When a feature needs more than 5 files, the risk of "completed but broken" increases
+When a feature has 4 or more screens, the risk of "completed but broken" increases
 exponentially. The envío de resultados feature had 50 tasks marked complete, 6 planning
 documents, and 20+ files — but shipped with 5 type errors, broken edit mode, and
 commented-out security. This happens when you build by LAYER instead of by SCREEN.
@@ -102,7 +102,7 @@ All split targets stay INSIDE the feature route folder — never `src/lib/featur
 | Situation                                    | Split? | How (all in the route folder)                       |
 | -------------------------------------------- | ------ | --------------------------------------------------- |
 | Multiple screens sharing types               | No     | `export type` from `data.remote.ts`                  |
-| Complex validation schemas                   | Yes    | One `schemas.ts`                                     |
+| Zod schema the client also needs (preflight) | Yes    | One `schemas.ts`                                     |
 | Business logic beyond CRUD                   | Yes    | `<nombre>.server.ts` next to `data.remote.ts`       |
 | Multiple destination types (adapter pattern) | Yes    | One `<destino>.server.ts` per adapter               |
 | UI components reused across screens          | Yes    | `<Componente>.svelte`, PascalCase                |

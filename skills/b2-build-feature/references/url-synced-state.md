@@ -16,7 +16,7 @@ If only ONE component reads the state, just use `$state` locally. If 2 component
 ## When NOT to use this pattern
 
 - **State that doesn't belong in the URL** — drawer open/closed, hover state, form draft. Use `$state` locally.
-- **State that DOES need a server reload** — auth-affecting filters, country switch, or anything that depends on `+page.server.ts` re-running. Use `goto(url)` (the rare legitimate case for `goto`).
+- **State that DOES need a server reload** — auth-affecting filters, country switch, or anything that `hooks.server.ts` must re-check. Use `goto(url)` (the rare legitimate case for `goto`).
 - **Single consumer** — just bind props.
 
 ## Anti-patterns this replaces
@@ -75,23 +75,20 @@ export const [getMonthContext, setMonthContext] = createContext<MonthCtx>()
 
 ```svelte
 <script lang="ts">
-import { untrack } from 'svelte'
 import { page } from '$app/state'
 import { pushState } from '$app/navigation'
 import { MonthCtx, setMonthContext } from './month-context.svelte'
 import { get_items } from './data.remote'
 
-// `data.initialMonth` resolved server-side from URL or default.
-// `untrack` so we only initialize once — subsequent prop updates don't reset.
-let { data }: { data: { initialMonth: string } } = $props()
-let currentMonth = $state(untrack(() => data.initialMonth))
+// Initial value from the URL, with a default. No load(): the page reads the URL itself.
+let currentMonth = $state(page.url.searchParams.get('month') ?? new Date().toISOString().slice(0, 7))
 
 function setMonth(m: string) {
   if (m === currentMonth) return
   currentMonth = m
   // pushState updates the URL (bookmarkable, browser back works)
   // SK3: pushState is deprecated → goto(url, { shallow: true, state: {} })
-  // WITHOUT re-running +page.server.ts. The remote query reacts.
+  // without a navigation. The remote query reacts.
   const url = new URL(page.url)
   url.searchParams.set('month', m)
   pushState(url, {})
@@ -142,7 +139,7 @@ const targetMonth = $derived(month.next)
 2. **No staleness.** `$derived(this.#getMonth())` re-runs whenever `currentMonth` changes. Every consumer sees the new value automatically.
 3. **No prop drilling.** Components 4 levels deep call `getMonthContext()` and read `ctx.label` directly.
 4. **URL stays in sync.** `pushState` writes to the URL; browser back/forward and bookmarking work.
-5. **No server reload.** `pushState` ≠ `goto` — `+page.server.ts` does NOT re-run. The remote query (`get_items`) re-runs on its own because it's `$derived` over the changing argument.
+5. **No server reload.** `pushState` ≠ `goto` — there is no navigation. The remote query (`get_items`) re-runs on its own because it's `$derived` over the changing argument.
 6. **Cached navigation.** Remote queries cache by argument, so revisiting a month/tab is instant — no spinner, no refetch.
 
 ## Why a class with getters (vs. a plain object)
@@ -163,7 +160,7 @@ The closure pattern is the trick: the class is constructed inside the page, with
 - [ ] Page owns the `$state`, context is constructed with closures
 - [ ] `setContext` called on page root, BEFORE rendering descendants
 - [ ] `pushState` (not `goto`) for URL sync — no server reload
-- [ ] Initial state read from `data.*` (server-resolved) wrapped in `untrack`
+- [ ] Initial state read from `page.url.searchParams`, with a default
 - [ ] Remote query is `$derived(await fn({ ...currentState }))` — re-runs on change
 - [ ] Page wraps async content in `<svelte:boundary>` with `pending` / `failed` snippets
 - [ ] Descendants import only `getXContext` — never the class or setter

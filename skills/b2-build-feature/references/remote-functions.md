@@ -1,16 +1,16 @@
 ---
 schema_version: 1
 document_type: "agent-instructions"
-title: "SvelteKit 3 con remote functions"
+title: "Remote functions: prácticas"
 updated_at: "2026-12-29"
 language: "es"
 ---
 
-# SvelteKit 3 con remote functions
+# Remote functions: prácticas
 
-Instrucciones reutilizables para proyectos SvelteKit 3 y Svelte 5. Copiar como `AGENTS.md` en el proyecto de aplicación o enlazar desde su archivo de instrucciones. Este documento no cambia la configuración del repositorio BNEX.
+Reglas de seguridad, caché, formularios, SSR y producción para SvelteKit 3.7+ y Svelte 5.63+. El patrón de una pantalla y su ejemplo comprobado están en `../SKILL.md`. Este documento es la referencia que se consulta ante una duda concreta.
 
-> **Uso dentro del plugin.** Esta guía es la referencia de prácticas (seguridad, caché, formularios, SSR, producción). La tabla de cambios de sintaxis SK2 → SK3 vive en `sveltekit-3.md`. El layout del feature es el de `slice-spec.md`: carpeta plana con `+page.svelte` y `data.remote.ts`. El contrato de errores del plugin se conserva: `error(status, 'mensaje', { code })`. No se crean `+page.server.ts`, `+layout.server.ts` ni `+page.ts`: el guard de página vive en `hooks.server.ts` y el de datos dentro de cada remote function.
+> **Uso dentro del plugin.** La tabla de sintaxis vieja contra vigente vive en `sintaxis-vigente.md`. El layout del feature es el de `slice-spec.md`: `+page.svelte` y `data.remote.ts`. Las regiones aisladas y la telemetría están en `regiones-y-telemetria.md`. No se crean `+page.server.ts`, `+layout.server.ts` ni form actions, y un `+page.ts` lleva solo opciones de página: el guard de página vive en `hooks.server.ts` y el de datos dentro de cada remote function.
 
 ## Antes de cambiar código
 
@@ -111,15 +111,15 @@ Fuente: [form](https://svelte.dev/docs/kit/remote-functions#form).
 
 - Usar `<form {...miFormulario}>` y atributos generados con `miFormulario.fields.campo.as('text')`. En v3, un campo con `name` escrito manualmente provoca rechazo de la entrega.
 - Usar API `.enhance(...)` de la instancia remota. No mezclarla con `use:enhance` de `$app/forms`, destinado a form actions tradicionales.
-- En `.enhance`, invocar `form.submit()` y tratar su resultado booleano. Restablecer con `form.element.reset()` solo tras éxito cuando corresponda. El formulario personalizado no se limpia automáticamente.
-- Usar `.for(idEstable)` cuando se repite un formulario por fila. Así cada instancia conserva sus valores, errores y estado pendiente. Para que cada instancia muestre los datos de su fila, pasar el valor como segundo argumento: `fila.fields.descripcion.as('text', item.descripcion)`.
-- `.as(tipo, valor)` fija el valor que se pinta y el valor al que vuelve el control con `reset`. Es obligatorio en `radio`, `submit` y `hidden`, y en un `checkbox` que es una opción de un campo array. En `radio` y en ese `checkbox` el segundo argumento identifica la opción, y el estado marcado va en un tercero: `.as('radio', opcion, actual === opcion)`, `.as('checkbox', tag, tags.includes(tag))`. `file` no se puede poblar así.
-- `fields.campo.value()` no refleja el valor pasado a `.as(tipo, valor)` hasta que el usuario edita o envía. Para cargar valores en el estado del formulario desde código, usar `fields.set({...})` o `fields.campo.set(valor)`; un botón `type="reset"` los descarta.
+- En `.enhance`, invocar `form.submit()` dentro de `try/catch` y tratar su resultado booleano. Restablecer con `form.element.reset()` solo tras éxito. El formulario personalizado no se limpia automáticamente. Sin `try/catch`, un error del handler reemplaza la pantalla completa por `+error.svelte`; con `try/catch`, la pantalla sigue viva y el handler avisa con `toast.error`.
+- Usar `.for(id)` para una instancia por registro: en un formulario por fila y en el modo edición de un formulario compartido (`const f = $derived(editando ? upsert_x.for(editando.id) : upsert_x)`). Cada instancia conserva sus valores, errores y estado pendiente. `for(id)` envía ese valor como campo `id` al handler cuando el formulario no lo trae: no hace falta un input oculto, y no se usa `for` para crear. El valor de cada control se pasa como segundo argumento: `f.fields.descripcion.as('text', item.descripcion)`.
+- `.as(tipo, valor)` fija el valor que se pinta y el valor al que vuelve el control con `reset`. Es obligatorio en `radio`, `submit` y `hidden`, y en un `checkbox` que es una opción de un campo array. En `radio` y en ese `checkbox` el segundo argumento identifica la opción, y el estado marcado va en un tercero: `.as('radio', opcion, actual === opcion)`, `.as('checkbox', tag, tags.includes(tag))`. `file` no se puede poblar así. Un `select` sin ese valor inicial queda sin opción elegida en el estado del formulario y el envío falla la validación: `.as('select', valorInicial)`, o una primera opción vacía con su mensaje en el esquema.
+- `fields.campo.value()` no refleja el valor pasado a `.as(tipo, valor)` hasta que el usuario edita o envía. `fields.set({...})` escribe en el estado del formulario desde código; sirve para un valor calculado, no para cargar un registro a editar: un botón `type="reset"` no borra lo que `set` cargó (comprobado en el navegador). Para editar: `.for(id)` y `.as(tipo, valor)`.
 - Varios botones de envío en un formulario: agregar un campo al esquema, por ejemplo `accion: z.enum(['guardar', 'publicar'])`, y enlazar cada botón con `{...f.fields.accion.as('submit', 'guardar')}`. El handler lee `accion`.
 - Prefijar campos sensibles con `_`, por ejemplo `_password`, para impedir que Kit los repueble en respuestas de validación sin JavaScript. Esto no los cifra ni sustituye HTTPS. Excluirlos también de resultados y logs.
 - Los checkboxes sin marcar no envían valor. El esquema debe dar el valor por defecto, no solo marcar el campo como opcional: `z.boolean().default(false)`. Selecciones múltiples vacías llegan como `undefined`: normalizar según contrato, por ejemplo `z.array(...).default([])`. Un checkbox que debe estar marcado (aceptar términos) usa `z.literal(true)`.
 - Usar `invalid(...)` de `@sveltejs/kit` para errores de validación de negocio que solo se conocen al ejecutar la operación. Lanza igual que `error` y `redirect`. El handler recibe un segundo parámetro para crear el issue de un campo con tipos: `async (data, issue) => { ... invalid(issue.cantidad('Sin stock')) }`. Un string suelto es un error del formulario completo y solo aparece en `fields.allIssues()`. La validación cliente mejora interacción, el servidor siempre vuelve a validar.
-- Para validación cliente, usar `.preflight(esquema)` y mostrar `fields.campo.issues()` o `fields.allIssues()`. Ambos devuelven `undefined` cuando no hay errores o todavía no se validó: `{#each}` lo acepta, `.issues().length` lanza. `.as(...)` ya entrega `aria-invalid`. `.validate()` valida antes de enviar, por ejemplo en `oninput` u `onchange`, e ignora los controles que el usuario todavía no tocó; `.validate({ all: true })` los incluye.
+- Para validación cliente, usar `.preflight(esquema)` y mostrar `fields.campo.issues()` o `fields.allIssues()`. Ambos devuelven `undefined` cuando no hay errores o todavía no se validó: `{#each}` lo acepta, `.issues().length` lanza. `.as(...)` ya entrega `aria-invalid`. `.validate()` valida antes de enviar, por ejemplo en `oninput` u `onchange`, e ignora los controles que el usuario todavía no tocó; `.validate({ all: true })` los incluye. Todo campo del esquema debe mostrar sus errores: por campo, o una vez con `{#each f.fields.allIssues() as issue}` al inicio del formulario. Un error que no se pinta deja el envío sin efecto visible.
 - En archivos, usar `multipart/form-data` y validar tamaño, tipo permitido y contenido en servidor. Acotar tamaño total de petición en infraestructura y adaptador.
 - El retorno del handler queda en `miFormulario.result` y es efímero: se pierde al reenviar, navegar o recargar. Un error no controlado durante el envío renderiza el `+error.svelte` más cercano.
 - Probar éxito, errores y redirect con JavaScript deshabilitado. Un `command` no ofrece esa degradación.
@@ -128,15 +128,15 @@ Fuente: [form](https://svelte.dev/docs/kit/remote-functions#form).
 
 Fuentes: [await](https://svelte.dev/docs/svelte/await-expressions), [buenas prácticas Svelte](https://svelte.dev/docs/svelte/best-practices), [estado preservado](https://svelte.dev/docs/kit/state-management#Component-and-page-state-is-preserved).
 
-- Mantener SSR como punto de partida. Usar queries directamente con `await` en componentes. No mover lectura inicial a `onMount` o `$effect`, porque pospone datos hasta cargar JavaScript y agrega un viaje de red.
-- Elegir límites de espera conscientemente. Una `<svelte:boundary>` con snippet `pending` muestra ese snippet durante SSR y omite renderizar su contenido. Para contenido que debe estar en HTML inicial, permitir que SSR espere el `await` fuera de ese límite.
+- Leer con `await` directo en el componente, dentro de una región (`regiones-y-telemetria.md`). No mover la lectura a `onMount` o `$effect`: pierde deduplicación, estados de espera y el orden coordinado de las actualizaciones.
+- Elegir límites de espera conscientemente. Una `<svelte:boundary>` con snippet `pending`, como `Region`, muestra ese snippet durante SSR y omite su contenido: los datos llegan por una llamada remota desde el navegador. Para contenido que debe estar en el HTML inicial (página pública), usar un boundary solo con `failed`.
 - `pending` cubre espera inicial. Para actualizaciones posteriores, usar estado de la query o `$effect.pending()` según contexto. Tratar también fallos, resultado vacío y reintento.
-- Boundaries no capturan fallos arbitrarios de event handlers. Manejar errores de comandos en el handler correspondiente.
+- Boundaries no capturan fallos de event handlers. Manejar errores de comandos y de envíos en el handler correspondiente. Los errores que sí captura un boundary pasan por `handleError`, en servidor y en navegador, y llegan al snippet `failed` como `App.Error`.
 - Usar `$derived` para valores calculados y `$state` para estado editable. Evitar efectos que copian un estado en otro. `$effect` no corre durante SSR.
 - SvelteKit reutiliza páginas y layouts entre navegaciones. Usar `$derived` para valores dependientes de props o parámetros. Probar pasar entre dos registros de la misma ruta dinámica sin recargar.
 - Para arrays grandes que solo se reemplazan, considerar `$state.raw`; evita proxies profundos. Reasignar array u objeto al cambiarlo. No agregar `$state` a datos que no necesitan reactividad.
 - Usar claves estables de entidad en `{#each}`, nunca índice para listas editables. Reservar `{#key}` para reinicio deliberado, porque destruye y recrea su contenido.
-- Guardar filtros compartibles en URL, estado efímero de navegación en snapshots o `page.state`, y datos de negocio en servidor. En v3, copiar `page.url` con `new URL(page.url.href)` antes de modificarla.
+- Filtro, pestaña, página y selección son `$state` de la página y viajan como argumentos de la query. No se sincronizan con la URL. Los datos de negocio viven en el servidor.
 
 ## Seguridad de entrega y producción
 
@@ -150,7 +150,7 @@ Fuentes: [migración v3](https://svelte.dev/docs/kit/migrating-to-sveltekit-3), 
 - Mantener secretos en módulos privados. Revisar también retornos, HTML, errores y logs, porque protección de imports no filtra valores devueltos. Sanitizar contenido no confiable antes de `{@html}`.
 - Configurar CSP según recursos de la aplicación. Evitar permitir scripts arbitrarios para resolver errores de integración.
 - Usar `error(status, mensaje, datosOpcionales)` en v3. `error` y `redirect` lanzan excepciones de control; no tragarlas en un `catch` genérico.
-- `handleError` recibe también errores esperados en v3. Clasificar antes de alertar. Validación remota llega con `kind: 'validation'`; devolver mensaje seguro, registrar solo metadatos necesarios y redactados. `handleValidationError` fue eliminado.
+- `handleError` recibe también errores esperados en v3. Clasificar antes de alertar. Validación remota llega con `kind: 'validation'`; devolver mensaje seguro, registrar solo metadatos necesarios y redactados. `handleValidationError` fue eliminado. Hook completo con identificador de error: `regiones-y-telemetria.md`.
 - Para redirects externos, permitir solo orígenes necesarios mediante opción `external`. Validar destinos de retorno; preferir rutas internas generadas con `resolve` de `$app/paths`.
 - Probar límites de cuerpo, concurrencia, tiempos de espera y apagado con adaptador real. Incluir rate limiting para autenticación y operaciones costosas. Kit no resuelve límites de negocio mediante tipos.
 
@@ -175,6 +175,6 @@ Antes de dar por terminado un cambio, verificar los puntos aplicables y reportar
 - Cambiar slug, filtro y organización sin recarga completa. Datos deben corresponder a selección actual. Cerrar sesión y probar volver atrás.
 - Confirmar actualización de lista, detalle y contadores tras mutación. Verificar solicitudes de red para no introducir un segundo viaje innecesario o refrescos globales.
 - Probar formulario sin JavaScript, validación fallida, checkbox vacío, campos sensibles y envíos repetidos según riesgo de operación.
-- Ejecutar scripts existentes de tipos, comprobación Svelte y build. Agregar pruebas de seguridad y comportamiento proporcionales al cambio, no pruebas que solo repitan código.
+- Ejecutar `local-ci.sh . cambio` (tipos, lint y tests del cambio) y `browser-check.sh .` (navegador real). Agregar pruebas de seguridad y comportamiento proporcionales al cambio, no pruebas que solo repitan código.
 - Probar CSRF contra build de producción, donde Kit aplica esa comprobación. Inspeccionar caché y origen detrás del proxy de despliegue.
 - Reportar mediciones de rendimiento si se afirma una mejora. Indicar verificaciones que no pudieron ejecutarse.

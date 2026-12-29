@@ -14,10 +14,10 @@
   No `$effect`, no cancellation flags.
 -->
 <script lang="ts">
-import {get_orders, set_channel} from './data.remote'
-import type {OrdersResult, OrderRow} from './data.remote'
+import {get_orders, set_channel} from './data.remote.ts'
+import type {OrdersResult, OrderRow} from './data.remote.ts'
 import OrdersTable from './OrdersTable.svelte'
-import {Badge} from '$lib/components/ui/badge'
+import {Badge} from '#lib/components/ui/badge/index.ts'
 
 // ── GENERATE: props the page accepts (optional) ────────────────────────────
 // Keep props if the table is embedded elsewhere; drop them for a standalone page.
@@ -30,8 +30,8 @@ let {from: pFrom, to: pTo}: Props = $props()
 const EMPTY: OrdersResult = {rows: [], total: 0, returned: 0, truncated: false, cap: 50_000}
 
 // ── GENERATE: filter resolution ────────────────────────────────────────────
-// Resolve each filter from props, then URL search params, then a default.
-// Drop the URL layer if the table is always embedded.
+// Resolve each filter from props, then a default. Filters the user changes on
+// screen are `$state`; they are not synced to the URL.
 const filters = $derived.by(() => {
   const today = new Date()
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -65,7 +65,8 @@ const summary = $derived.by(() => {
 })
 </script>
 
-<div class="space-y-4 p-6">
+<!-- data-region*: the same hooks <Region> gives other screens, so the browser test (pantallaSana) and error reports can name this block. -->
+<div class="space-y-4 p-6" data-region="orders">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight">Orders</h1>
@@ -73,9 +74,9 @@ const summary = $derived.by(() => {
     </div>
     <div class="flex items-center gap-2 text-sm">
       {#if q.error}
-        <Badge variant="destructive">Could not load: {q.error?.body?.message ?? q.error?.message ?? 'error'}</Badge>
+        <Badge variant="destructive" data-region-error="orders" role="alert">Could not load: {q.error?.body?.message ?? q.error?.message ?? 'error'}</Badge>
       {:else if q.loading}
-        <Badge variant="outline" class="animate-pulse">Loading…</Badge>
+        <Badge variant="outline" class="animate-pulse" data-region-pending="orders">Loading…</Badge>
       {/if}
       {#if datos.truncated}
         <Badge variant="destructive">

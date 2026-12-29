@@ -2,22 +2,52 @@
 
 ## [Unreleased]
 
-## [2.1.2] — 2026-12-29
+## [3.0.0] — 2026-12-29
 
-Las references de remote functions quedan al día con la documentación actual de SvelteKit. Cada punto se comprobó contra el código de SvelteKit 3.1.1.
+El plugin apunta solo a Svelte 5.63+ y SvelteKit 3.7+. Una pantalla son dos archivos: `+page.svelte` (presentación) y `data.remote.ts` (seguridad y datos). Los ejemplos de esta versión se probaron en un navegador real con SvelteKit 3.7.0 y Svelte 5.63.0.
 
-### Corregido
+### Cambios que rompen
 
-- `forms-recipe.md`: `fields.x.issues()` devuelve `undefined` cuando el campo es válido o todavía no se validó, y la receta hacía `.issues().length`, que lanza al pintar el formulario. Ahora usa `!!fields.x.issues()`, y el `Input` nativo no fija `aria-invalid` a mano porque `.as()` ya lo entrega.
-- `forms-recipe.md`: el checkbox nativo usa `z.boolean().default(false)`. Con `z.boolean()` solo, un checkbox sin marcar no envía valor y el envío falla la validación.
-- Plantilla 1 de b2 y `svelte5-not-react.md`: el botón Cancelar del formulario de edición es `type="reset"`. Antes dejaba en el formulario los valores del registro que se estaba editando.
-- `svelte5-not-react.md`: el ejemplo de envío manual llamaba a un `form` como función. Ahora llama a un `command`.
-- bt1: un command que no responde las instancias pedidas con `.updates(...)` deja la query en estado de error («Requested update was not handled by the remote function»). Las references decían que la tarjeta solo volvía a su lugar.
-- `sveltekit-3-remote-functions.md`: `.validate({ all: true })` reemplaza a `includeUntouched`.
+- Se retira el modo dual SvelteKit 2 / SvelteKit 3. Un repo en SvelteKit 2 se migra primero, como tarea propia (`npx sv migrate sveltekit-3`).
+- `load()`, `+page.server.ts`, `+layout.server.ts`, form actions, `use:enhance` y `$app/forms` pasan de aviso a violación en `check-slice.sh` y a BLOCKER en b6. Las lecturas son `query` y los formularios son el `form` remoto.
+- Un PR que toca un `.svelte` o un `*.remote.ts` necesita la línea `BROWSER_CHECK=pass` de su último commit en el cuerpo. Sin ella, b6 lo marca BLOCKER.
+- Las references `svelte5-not-react.md`, `sveltekit-3.md`, `verification-checklist.md` y `url-synced-state.md` se eliminan. `sveltekit-3-remote-functions.md` pasa a llamarse `remote-functions.md`.
 
 ### Agregado
 
-- `sveltekit-3-remote-functions.md`: `.as(tipo, valor)` y el tercer argumento de `radio` y `checkbox`; varios botones de envío con `.as('submit', valor)`; checkbox obligatorio con `z.literal(true)`; `invalid(issue.campo(...))`; `miFormulario.result`; `form.submit().updates(...)`; la regla de atender toda instancia pedida (`refresh`, `set`, `reconnect` o `ignore`) con `requested(...)` e `ignoreAll()`; `await` de una query en cualquier contexto; `connected` y `for await` en `query.live`.
+- `scripts/browser-check.sh`: corre en un navegador real las pruebas `*.e2e.ts` de las carpetas de ruta que el cambio toca y termina en una línea `BROWSER_CHECK=pass|fail specs=<n> sha=<HEAD> ...`. Levanta y detiene el servidor del worktree, comparte candado con `local-ci.sh`, escribe la línea en el PR con `--pr <N>` y prepara un repo con `--crear`.
+- `templates/Region.svelte`: un bloque de datos con nombre. Su error no bota la pantalla: muestra un mensaje seguro, un identificador de error y un botón de reintento. `templates/playwright.config.ts` y `templates/e2e/fixtures.ts`: la prueba falla ante un error de página, un `console.error`, una respuesta 5xx, una región en espera o una región en error.
+- b2, `regiones-y-telemetria.md`: regiones aisladas, `handleError` con `errorId` en servidor y navegador, `tracing: { server: true }` y el nombre de la remote function como identificador del span (`sveltekit.remote.call.name`).
+- b2, `sintaxis-vigente.md`: una tabla de reemplazos para lo que los modelos escriben por reflejo (Svelte 4, SvelteKit 2, React): `{@const}` → `{const x = $derived(...)}`, `use:` → `{@attach}`, `class:` → arreglo en `class`, `$lib` → `#lib/...` con extensión, `$app/stores` → `$app/state`, `$env/*` → `$app/env`, `error(status, 'mensaje', { code })`, `pushState` → `goto(..., { shallow: true })`, `invalidateAll` → `refreshAll`.
+- b2, `prueba-navegador.md`: la prueba de una pantalla es código (`<feature>.e2e.ts` junto a la página), se corre de una vez y reemplaza a la navegación paso a paso con capturas.
+- `check-slice.sh`: revisa las líneas agregadas y marca la sintaxis vieja (`load`, `actions`, `use:enhance`, `$app/forms`, `$app/stores`, `$env/`, `on:click`, `export let`, `$:`, `<slot>`, `{@const}`, `createEventDispatcher`). Avisa por `$lib/`, `{#await}`, `$effect`/`onMount` agregados, `searchParams` y una página que lee datos con `await` sin región.
+- b7 corre `browser-check.sh` después de `local-ci.sh`. b10 queda como coordinador → implementadores → prueba en navegador (la corre el coordinador, una a la vez) → revisores → merge, con una prueba de navegador integrada después de fusionar el lote.
+- b6: el Área 4 se reordena alrededor de `load`, form actions, `await` fuera de una región, envíos sin `try/catch` y sintaxis reemplazada. `pr-context.sh` entrega la línea `BROWSER_CHECK` y el finding mecánico cuando falta.
+- b9 renueva la línea `BROWSER_CHECK` junto con `LOCAL_CI` cuando hay commits o rebase posteriores. b4 lleva las dos líneas al cuerpo del PR. El worktree de b1 y `assert-clean.sh` tratan `test-results/` como artefacto. El gate de «fix sin test» de b6 acepta un `*.e2e.ts` como test de regresión.
+- README: sección «Browser check» y la tabla «One script, one line» (cada operación de varios pasos es un script con una línea final).
+- Pruebas de los scripts: `scripts/tests/browser-check.test.sh` y `scripts/tests/check-slice.test.sh`.
+
+### Cambiado
+
+- `b2-build-feature/SKILL.md` se reescribe alrededor de un ejemplo completo de dos archivos, con la tabla «Nunca / siempre» y los contratos de `data.remote.ts` y de `+page.svelte`.
+- Formulario de edición: una instancia por registro con `upsert_x.for(registro.id)` y los valores en `.as(tipo, valor)`. `for(id)` envía ese `id` al handler, así que no hay input oculto.
+- Filtro, pestaña, página y selección son `$state` de la página y viajan como argumentos de la query. No se sincronizan con la URL.
+- Control shadcn no nativo dentro de un formulario: input oculto más un `$derived` que parte del registro en edición. Los booleanos usan `z.stringbool()`.
+- Formulario de varios pasos: un solo `form` remoto con un `<fieldset hidden>` por paso; un envío inválido lleva al primer paso con error.
+- `feature-templates.md` pasa de cinco plantillas completas a las variantes de la pantalla base (paginación, detalle, indicadores, confirmación, transacción, pestañas, tiempo real).
+- bt1: imports `#lib/...` con extensión y declaration tags; la página de ejemplo lleva `data-region`, `data-region-pending` y `data-region-error`, y el paso de verificación exige la prueba de navegador.
+
+### Corregido
+
+Errores que solo aparecieron en el navegador:
+
+- Un botón `type="reset"` no borra los valores cargados con `fields.set(...)`. La guía anterior recomendaba esa combinación para cancelar una edición.
+- Un `select` con `.as('select')` sin valor inicial deja el envío sin efecto: la validación falla y el error no se ve. Siempre lleva valor inicial y el formulario pinta `fields.allIssues()`.
+- Un `error(...)` lanzado por el handler de un `form` reemplaza la pantalla completa por `+error.svelte` si `form.submit()` no está dentro de `try/catch`.
+- El `reset` de un boundary no recupera una query que falló. El reintento es `refreshAll().finally(reset)`.
+- `fields.x.issues()` devuelve `undefined` cuando no hay errores: `.issues().length` lanza. Un checkbox nativo usa `z.boolean().default(false)`.
+- Un `command` que no atiende una query pedida con `.updates(...)` deja esa query en error («Requested update was not handled by the remote function»).
+- `.validate({ all: true })` reemplaza a `includeUntouched`.
 
 ## [2.1.1] — 2026-12-29
 

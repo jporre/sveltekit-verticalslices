@@ -34,8 +34,8 @@ commands use it to address the row. Never rely on the array index.
 ```ts
 import { query, command, requested } from '$app/server'
 import { z } from 'zod'
-import { db } from '$lib/server/db'
-import { orders } from '$lib/server/db/schema'
+import { db } from '#lib/server/db/index.ts'
+import { orders } from '#lib/server/db/schema.ts'
 import { and, desc, eq, gte, lte, type SQL } from 'drizzle-orm'
 // import your project's auth + security helpers
 

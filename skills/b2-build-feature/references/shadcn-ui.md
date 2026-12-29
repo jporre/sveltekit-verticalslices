@@ -1,8 +1,7 @@
 # shadcn-svelte — estándar de diseño
 
 Qué componente usar para qué patrón, tokens semánticos y dark mode. La mecánica de
-imports (namespaced, `Select.Value`, bridges de campos) vive en `svelte5-not-react.md` §10
-y `forms-recipe.md` — este archivo cubre la **decisión de diseño**, que es donde el
+imports vive en `sintaxis-vigente.md` y los campos de formulario en `forms-recipe.md` — este archivo cubre la **decisión de diseño**, que es donde el
 agente suele improvisar.
 
 ## Tabla patrón → componente
@@ -13,16 +12,16 @@ agente suele improvisar.
 | Detalle o edición sin cambio de contexto | `Dialog` (con `Dialog.Content` scrolleable si el form es alto) | sub-ruta para un form de 2 campos |
 | Panel lateral sobre la lista actual | `Sheet` | — |
 | Selección con búsqueda sobre >15 opciones | `Combobox` | `<select>` nativo con 200 `<option>` |
-| Selección simple (<15 opciones) | `Select` (ver AP8: nunca `Select.Value` — `Select.Trigger` + items) | `<select>` nativo |
-| Carga de datos / lazy de zona | `Skeleton` con el shape del contenido | spinner suelto o texto "Cargando..." |
+| Selección simple (<15 opciones) | Dentro de un formulario: `<select>` nativo con las clases del tema (o `NativeSelect` si el repo lo tiene), sin puente. `Select` cuando el diseño pide el popover (nunca `Select.Value`: el texto va en `Select.Trigger`) | `<select>` nativo sin estilo |
+| Carga de datos de un bloque | `<Region nombre="…">`: trae el esqueleto, el aviso de error y el reintento (`regiones-y-telemetria.md`) | spinner suelto, texto "Cargando..." o `{#await}` |
 | Lista vacía (estado empty) | bloque centrado con texto + acción primaria (`Button href` o abre Dialog de creación) | tabla vacía sin explicación |
 | Feedback de resultado de acción | `toast.success` / `toast.error` (sonner) | console.log, o toast para errores de validación de campo |
 | Error de validación de campo | `fields.name.issues()` inline (forms-recipe) | toast |
 | Fechas / montos | componente del proyecto o formateo helper; estilo con tokens | `<input type="date">` estilizado a mano sin razón |
 
 Regla general: si el patrón aparece 2+ veces en el feature, es componente en la carpeta del feature
-(PascalCase) del feature; si aparece en 3+ features, es candidato a `$lib/components/ui/`
-(ver slice-spec §Colocation).
+(PascalCase) del feature; si aparece en 3+ features, es candidato a `src/lib/components/`
+(ver `slice-spec.md`, sección «Lo permitido en `src/lib`»).
 
 ## Tokens semánticos — nunca colores crudos
 

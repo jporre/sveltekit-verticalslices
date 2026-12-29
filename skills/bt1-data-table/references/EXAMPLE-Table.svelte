@@ -67,15 +67,15 @@ import {
   sortFn_datetime,
   tableFeatures,
 } from '@tanstack/svelte-table'
-import {createTablePrefs} from '$lib/components/ui/data-table/table-prefs.svelte'
-import {exportTableXlsx} from '$lib/components/ui/data-table/table-export'
-import DataTableColumnHeader from '$lib/components/ui/data-table/data-table-column-header.svelte'
-import * as Table from '$lib/components/ui/table'
-import * as Popover from '$lib/components/ui/popover'
-import * as Card from '$lib/components/ui/card'
-import {Badge} from '$lib/components/ui/badge'
-import {Button} from '$lib/components/ui/button'
-import {Input} from '$lib/components/ui/input'
+import {createTablePrefs} from '#lib/components/ui/data-table/table-prefs.svelte.ts'
+import {exportTableXlsx} from '#lib/components/ui/data-table/table-export.ts'
+import DataTableColumnHeader from '#lib/components/ui/data-table/data-table-column-header.svelte'
+import * as Table from '#lib/components/ui/table/index.ts'
+import * as Popover from '#lib/components/ui/popover/index.ts'
+import * as Card from '#lib/components/ui/card/index.ts'
+import {Badge} from '#lib/components/ui/badge/index.ts'
+import {Button} from '#lib/components/ui/button/index.ts'
+import {Input} from '#lib/components/ui/input/index.ts'
 import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left'
 import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
 import ChevronsLeftIcon from '@lucide/svelte/icons/chevrons-left'
@@ -89,12 +89,12 @@ import LayoutGridIcon from '@lucide/svelte/icons/layout-grid'
 import Table2Icon from '@lucide/svelte/icons/table-2'
 import XIcon from '@lucide/svelte/icons/x'
 import {createRawSnippet} from 'svelte'
-import {formatDate} from '$lib/utils/format-date'
+import {formatDate} from '#lib/utils/format-date.ts'
 
 // ── GENERATE 1: the row type ───────────────────────────────────────────────
 // The row type is exported from data.remote.ts, next to the query that fills it.
 // `id` is required: it keys rows (getRowId) and identifies a dragged kanban card.
-import type {OrderRow} from './data.remote'
+import type {OrderRow} from './data.remote.ts'
 
 interface Props {
   rows: OrderRow[]
@@ -562,10 +562,10 @@ function dropCard(lane: string) {
   {:else if view === 'kanban'}
     <!-- Lanes come from the grouped+sorted model (grouping is forced to KANBAN.column
          in this view), so search, filters and sort apply inside each lane. No pagination. -->
-    {@const groups = table.getSortedRowModel().rows}
+    {const groups = $derived(table.getSortedRowModel().rows)}
     <div class="flex gap-3 overflow-x-auto pb-2">
       {#each KANBAN.lanes as lane (lane.value)}
-        {@const cards = groups.find(g => String(g.groupingValue) === lane.value)?.subRows ?? []}
+        {const cards = $derived(groups.find(g => String(g.groupingValue) === lane.value)?.subRows ?? [])}
         <section role="list" aria-label={lane.label} class="bg-muted/40 flex w-72 shrink-0 flex-col rounded-lg border {dragRow ? 'border-dashed' : ''}" ondragover={e => e.preventDefault()} ondrop={() => dropCard(lane.value)}>
           <header class="flex items-center justify-between px-3 py-2 text-xs font-semibold tracking-wide uppercase">
             {lane.label}

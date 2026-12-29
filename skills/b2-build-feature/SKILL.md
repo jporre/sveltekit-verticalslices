@@ -6,252 +6,264 @@ description: 'Construye una pantalla SvelteKit (CRUD, form, dashboard, página d
 
 # Build Feature
 
-Un feature son DOS archivos: `+page.svelte` y `data.remote.ts`. Un tercero necesita una razón de la tabla de `references/slice-spec.md`.
-El camino más corto: **PostgreSQL arma el resultado -> una remote function lo entrega -> la página lo lee con `$derived(await ...)`**.
+Una pantalla son DOS archivos en su carpeta de ruta:
 
-**Build lazy: stop at the first rung that holds.** Need it at all? (YAGNI, skip and say so) → stdlib/SvelteKit does it? → native platform feature (`<input type="date">`, CSS, DB constraint)? → already-installed dep? → one line? → only then the minimum code. No abstraction nobody asked for, no service layer for CRUD, no `query → fn → drizzle-wrapper → fn → query` indirection — the remote function queries Drizzle directly. Fewest files, shortest working diff. A deliberate shortcut is written in the feature's docs, not in a code comment. Full discipline: `references/simplicity-ladder.md`.
+- `+page.svelte`: presentación. Runes, regiones aisladas y nada de acceso a datos.
+- `data.remote.ts`: seguridad y datos. Guard, validación, SQL y refresco.
 
-## Contrato de remote functions
+El camino: **PostgreSQL arma el resultado → una remote function lo entrega → la página lo lee con `await` dentro de una región**. Un tercer archivo necesita una razón de la tabla de `references/slice-spec.md`. La prueba de navegador (`<feature>.e2e.ts`) va siempre.
 
-1. Las remote functions son la única vía de datos del feature. Sin `load()`, sin `+page.server.ts` y sin `+server.ts` para consumo interno.
-2. La primera línea de cada función es el guard: `requireUser()` o `requirePermission('verbo:sustantivo')`. La seguridad vive dentro de la función, no en el layout.
-3. Toda entrada se valida con zod. No confíes en un id que llega del cliente: compruébalo contra el usuario.
-4. SQL-first: PostgreSQL filtra, ordena, pagina, agrupa y calcula, y entrega la forma que la pantalla pinta, en el menor número de viajes. JavaScript no agrega ni vuelve a filtrar filas. Sin consultas dentro de un ciclo. Guía completa: `references/sql-first.md`.
-5. La página lee con `$derived(await get_x({ ...filtros }))`. Los filtros son `$state` (o la URL) y viajan como argumentos validados; al cambiar uno, la lectura se repite sola. El tipo de la pantalla es el retorno de la query. Excepción: una pantalla de `bt1-data-table` lee `.current`, porque usa `.withOverride` y muestra el estado de carga.
-6. Después de un command o form, el refresco viaja en la misma respuesta. Si el servidor conoce los argumentos: `get_x(args).refresh()` después de la escritura. Si la query depende de filtros que solo conoce la página: el cliente pide `.updates(get_x)` (con `.withOverride(...)` si es optimista) y el servidor responde `await requested(get_x, 10).refreshAll()`.
-7. Un command que cambia permisos vacía las cachés de permisos y de sesión.
-8. Los formularios usan el form remoto con `field.as(...)`, y `.for(id)` cuando hay uno por registro. Sin la abstracción Form de shadcn-svelte.
-9. Estas reglas se comprueban con un test de estructura del repo, no con revisión manual.
+Objetivo: Svelte 5.63+ y SvelteKit 3.7+ (`SK_MAJOR=3`). Un repo en SvelteKit 2 se migra primero, como tarea propia (`npx sv migrate sveltekit-3`); este skill no escribe sintaxis de la versión 2.
+
+**El menor código que funciona.** ¿Hace falta? → ¿lo hace SvelteKit o la plataforma? → ¿una dependencia ya instalada? → ¿una línea? → recién ahí, el mínimo. Sin capas, sin wrappers, sin abstracción de una sola implementación. Disciplina completa: `references/simplicity-ladder.md`.
+
+## Nunca / siempre
+
+| Nunca | Siempre |
+| --- | --- |
+| `load()`, `+page.server.ts`, `+layout.server.ts` (un `+page.ts` solo con opciones de página, como `prerender`) | `query` en `data.remote.ts`, leída con `await` en la página |
+| Form actions (`export const actions`), `use:enhance`, `$app/forms` | `form` remoto: `<form {...f.enhance(...)}>` y `f.fields.campo.as(...)` |
+| `onMount` o `$effect` que trae datos; `fetch` a un endpoint propio | `{const x = $derived(await get_x(args))}` dentro de `<Region>` |
+| `+server.ts` para consumo interno | Remote function. `+server.ts` solo para webhooks, OAuth, binarios, healthcheck |
+| Seguridad en el layout, en el hook o en el botón oculto | Guard en la primera línea de cada remote function |
+| Filtrar, sumar u ordenar filas en JavaScript | La consulta SQL entrega la forma que la pantalla pinta |
+| `await` de datos en el `<script>` de la página | `await` dentro de una `<Region nombre="...">`: su error no bota la pantalla |
+| Refrescar desde el componente después de escribir | El `command` o `form` refresca en la misma respuesta |
+| «Compila» como prueba | `browser-check.sh` en verde: la pantalla se probó en un navegador real |
+
+Tu entrenamiento trae Svelte 4, SvelteKit 2 y React. La tabla de reemplazos (`{@const}`, `use:`, `class:`, `$lib`, `$app/stores`, `on:click`, `export let`, `<slot>`, `{#await}`, `pushState`, `invalidateAll`) está en `references/sintaxis-vigente.md`. Léela antes de escribir el primer `.svelte`.
+
+## La pantalla completa
+
+El flujo de este ejemplo (listar, filtrar, crear, editar, cancelar, eliminar, error controlado y refresco) se probó en un navegador con SvelteKit 3.7.0 y Svelte 5.63.0. Cópialo y cambia los nombres.
+
+`src/routes/pedidos/data.remote.ts`:
+
+```ts
+import { command, form, query, requested } from '$app/server'
+import { error } from '@sveltejs/kit'
+import { and, desc, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { requireUser } from '#lib/server/auth.ts'
+import { db } from '#lib/server/db/index.ts'
+import { pedidos } from '#lib/server/db/schema.ts'
+
+const estados = ['abierto', 'cerrado'] as const
+
+export const get_pedidos = query(z.object({ estado: z.enum(['todos', ...estados]) }), async ({ estado }) => {
+  const user = requireUser()
+  return db
+    .select({ id: pedidos.id, cliente: pedidos.cliente, estado: pedidos.estado })
+    .from(pedidos)
+    .where(and(eq(pedidos.usuario_id, user.id), estado === 'todos' ? undefined : eq(pedidos.estado, estado)))
+    .orderBy(desc(pedidos.creado))
+    .limit(200)
+})
+
+export const upsert_pedido = form(
+  z.object({ id: z.uuid().optional(), cliente: z.string().min(1, 'Cliente requerido').max(120), estado: z.enum(estados) }),
+  async ({ id, ...datos }) => {
+    const user = requireUser()
+    if (id) {
+      const filas = await db.update(pedidos).set(datos).where(and(eq(pedidos.id, id), eq(pedidos.usuario_id, user.id))).returning({ id: pedidos.id })
+      if (!filas.length) error(404, 'Pedido no encontrado', { code: 'NOT_FOUND' })
+    } else {
+      await db.insert(pedidos).values({ ...datos, usuario_id: user.id })
+    }
+    await requested(get_pedidos, 5).refreshAll()
+  },
+)
+
+export const delete_pedido = command(z.uuid(), async id => {
+  const user = requireUser()
+  const filas = await db.delete(pedidos).where(and(eq(pedidos.id, id), eq(pedidos.usuario_id, user.id))).returning({ id: pedidos.id })
+  if (!filas.length) error(404, 'Pedido no encontrado', { code: 'NOT_FOUND' })
+  await requested(get_pedidos, 5).refreshAll()
+})
+```
+
+`src/routes/pedidos/+page.svelte`:
+
+```svelte
+<script lang="ts">
+  import { isHttpError } from '@sveltejs/kit'
+  import { toast } from 'svelte-sonner'
+  import Region from '#lib/components/Region.svelte'
+  import { delete_pedido, get_pedidos, upsert_pedido } from './data.remote.ts'
+
+  type Pedido = Awaited<ReturnType<typeof get_pedidos>>[number]
+
+  let estado = $state<'todos' | 'abierto' | 'cerrado'>('todos')
+  let editando = $state<Pedido | null>(null)
+  const formulario = $derived(editando ? upsert_pedido.for(editando.id) : upsert_pedido)
+  const avisar = (e: unknown) => toast.error(isHttpError(e) ? e.body.message : 'No fue posible completar la operación')
+</script>
+
+<label>
+  Filtro
+  <select bind:value={estado}>
+    <option>todos</option>
+    <option>abierto</option>
+    <option>cerrado</option>
+  </select>
+</label>
+
+<Region nombre="pedidos">
+  {const pedidos = $derived(await get_pedidos({ estado }))}
+  <ul>
+    {#each pedidos as pedido (pedido.id)}
+      <li>
+        {pedido.cliente} · {pedido.estado}
+        <button onclick={() => (editando = pedido)}>Editar</button>
+        <button onclick={() => delete_pedido(pedido.id).updates(get_pedidos).catch(avisar)}>Eliminar</button>
+      </li>
+    {:else}
+      <li>Sin pedidos</li>
+    {/each}
+  </ul>
+</Region>
+
+<form
+  {...formulario.enhance(async form => {
+    try {
+      if (await form.submit().updates(get_pedidos)) {
+        form.element.reset()
+        editando = null
+      }
+    } catch (e) {
+      avisar(e)
+    }
+  })}
+>
+  {#each formulario.fields.allIssues() as issue}<p role="alert">{issue.message}</p>{/each}
+  <label>Cliente <input {...formulario.fields.cliente.as('text', editando?.cliente)} /></label>
+  <label>
+    Estado del pedido
+    <select {...formulario.fields.estado.as('select', editando?.estado ?? 'abierto')}>
+      <option>abierto</option>
+      <option>cerrado</option>
+    </select>
+  </label>
+  <button disabled={!!formulario.pending}>{editando ? 'Guardar' : 'Crear'}</button>
+  {#if editando}<button type="reset" onclick={() => (editando = null)}>Cancelar</button>{/if}
+</form>
+```
+
+Lo que este ejemplo decide, y que no se cambia sin una razón:
+
+- **Lectura.** El `await` vive en un declaration tag (`{const ... = $derived(await ...)}`) dentro de `<Region>`. Los filtros son `$state` y viajan como argumentos validados: al cambiar `estado`, la lectura se repite sola. El tipo de la pantalla es el retorno de la query.
+- **Refresco.** El cliente pide `.updates(get_pedidos)` y el servidor responde `await requested(get_pedidos, 5).refreshAll()`: un solo viaje, y funciona con cualquier filtro activo. Una query sin argumentos se refresca desde el servidor con `void get_resumen().refresh()`.
+- **Edición.** `upsert_pedido.for(editando.id)` crea una instancia por registro y envía ese `id` al handler: no hay input oculto. El valor inicial es el segundo argumento de `.as(tipo, valor)`. Un `select` siempre lleva ese valor inicial.
+- **Errores de un envío.** Sin `try/catch`, un error del handler reemplaza la pantalla completa por `+error.svelte`. Con `try/catch`, la pantalla sigue viva y el usuario ve un aviso.
+- **Autorización.** Cada consulta y cada escritura filtra por `user.id`. Un `id` que llega del cliente nunca basta.
+
+Variantes (paginación, indicadores, detalle en diálogo, escritura multi-tabla): `references/feature-templates.md`. Campos shadcn (`Select`, `Checkbox`, `Calendar`): `references/forms-recipe.md`.
+
+## Contrato de `data.remote.ts`
+
+1. Única vía de datos de la pantalla. La remote function consulta Drizzle directo, sin capa service.
+2. Primera línea de cada función: `requireUser()` o `requirePermission('verbo:sustantivo')`, con `await` si el guard del repo es asíncrono. `command` responde `error(401, ...)`, nunca `redirect`.
+3. Todo argumento se valida con zod, con límites (largo, tamaño de lista, paginación). Nunca `'unchecked'`.
+4. Autoriza cada recurso contra la sesión dentro de la consulta. `id`, `userId`, `tenantId`, roles y campos ocultos son entrada no confiable.
+5. SQL-first: PostgreSQL filtra, ordena, pagina, agrupa y calcula. Sin consultas dentro de un ciclo. Guía: `references/sql-first.md`.
+6. Devuelve solo las columnas que la pantalla pinta.
+7. Toda escritura refresca sus queries en la misma respuesta, después de confirmar la transacción.
+8. Errores: `error(status, 'mensaje para el usuario', { code: 'ESTABLE' })`. Lanzan; no se envuelven en `try/catch` ni se retornan.
+9. El nombre es el identificador en la telemetría: `verbo_sustantivo` en snake_case, único y descriptivo (`get_pedidos_por_estado`, no `get_data`). Cada llamada es un span con ese nombre.
+10. Solo exporta remote functions y tipos (`export type`). Un schema que el cliente necesita vive en `schemas.ts`.
+
+Reglas completas (caché, single-flight, `query.batch`, `query.live`, producción): `references/remote-functions.md`.
+
+## Contrato de `+page.svelte`
+
+1. Solo presentación: markup, `$state` de interfaz y llamadas a `./data.remote.ts`. Sin `fetch`, sin SQL, sin reglas de negocio.
+2. Cada bloque de datos va en su `<Region nombre="...">`. Una región que falla muestra su aviso con identificador de error y botón de reintento; el resto de la pantalla sigue funcionando. Detalle y telemetría: `references/regiones-y-telemetria.md`.
+3. `$derived` para lo calculado, `$state` para lo editable. `$effect` es la salida de emergencia: nunca trae datos ni copia un estado en otro.
+4. Los errores de un `command` o de un envío se capturan en el handler del evento. Un boundary no captura errores de event handlers.
+5. Filtro, pestaña, página y selección son `$state` de la página y viajan como argumentos de la query. No se sincronizan con la URL: nada de `page.url.searchParams`, `goto('?filtro=…')` ni `$effect` que copie estado a la dirección.
+6. Una pantalla que lista, filtra o exporta registros usa el skill `bt1-data-table`. No armes la tabla a mano.
 
 ## Colocation
 
-**The route folder IS the feature folder.** Todo el código de la pantalla vive en `src/routes/<feature>/`: página, remote functions y componentes. `src/lib/` queda mínimo: solo lo compartido de verdad (shadcn `$lib/components/ui`, `$lib/server/db`, auth, helpers que usan 3 features o más). Ningún `*.remote.ts` bajo `src/lib/`. Sin `src/lib/features/`, sin wrappers delgados.
+La carpeta de ruta ES la carpeta del feature: `src/routes/<feature>/` contiene página, remote functions, componentes y pruebas. `src/lib/` es solo para lo que usan 3 o más features (shadcn, db, auth, `Region.svelte`). Ningún `*.remote.ts` bajo `src/lib/`. Sin comentarios en `src/`: el porqué va en la documentación del feature. Si el `CLAUDE.md` del repo define otro layout dentro de la carpeta (`server/`, `ui/`), sigue ese. Spec canónica: `references/slice-spec.md`.
 
-Layout interno: plano por defecto (`data.remote.ts` junto a `+page.svelte`). Si el `CLAUDE.md` del repo define otro layout dentro de la carpeta (`server/`, `ui/`, `tests/`, `docs/`), sigue ese.
+## Enfoque CodeMode
 
-**Sin comentarios en `src/`.** El porqué va en la documentación del feature (`README.md` o `docs/`, según el repo).
+Una operación de varios pasos es UN script que corre de una vez y termina en UNA línea legible por máquina. Nunca un ciclo de tool calls con capturas en el contexto.
 
-**Canonical spec: `references/slice-spec.md`** — la regla de `$lib`, la tolerancia legacy (editar un feature existente sigue SU patrón) y cuándo un feature tiene documentación. Ante la duda sobre dónde va un archivo, gana ese spec.
+| Necesidad | Un comando | Última línea |
+| --- | --- | --- |
+| Explorar código | `codegraph explore "<símbolos o pregunta>"` | fuente y llamadores |
+| Documentación vigente de Svelte | `npx -y @sveltejs/mcp get-documentation 'kit/remote-functions,svelte/svelte-boundary'` | el texto |
+| Revisar un `.svelte` | `npx -y @sveltejs/mcp svelte-autofixer <archivo> --async --svelte-version <versión instalada>` | `issues: []` |
+| Conformidad del slice | `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` | `SLICE_CHECK ok` |
+| Tipos, lint y tests del cambio | `bash "$PLUGIN_ROOT/scripts/local-ci.sh" . cambio` | `LOCAL_CI=pass ...` |
+| Prueba en navegador | `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` | `BROWSER_CHECK=pass ...` |
 
-**SvelteKit 3**: si el context snapshot dice `SK_MAJOR=3`, aplica `references/sveltekit-3.md` (`#lib` con extensión, `$app/env`, `error(status, msg, { code })`, etc.). Los ejemplos de este skill usan la sintaxis SK2. Antes de escribir remote functions en SK3, lee también `references/sveltekit-3-remote-functions.md`: sus reglas de autenticación y autorización son obligatorias, y sus "Criterios de revisión" se suman a la Fase 3.
+La prueba en navegador es código: se escribe el flujo completo en `<feature>.e2e.ts` y se corre una vez. No se navega paso a paso con herramientas de clic y captura.
 
-## Entry Points
-
-1. **Descripción directa** — el usuario describe el feature en la terminal. Sigue a Phase 0.
-2. **Tarea** — una tarea de Plan (`KEY-N`, MCP `plan`: `get_issue_by_number`) o un issue de GitHub (`#N`: `gh issue view <N> --json number,title,body,comments`). Lee el cuerpo y TODOS los comentarios al inicio de Phase 1: las decisiones viven en los comentarios.
-3. **Carril de b7/b10** — el worktree y la rama ya existen: salta Phase 0. La verificación, el commit y el reporte siguen `../b7-issue-to-pr/references/carril.md`; este skill aporta el cómo construir.
-
-## STOP: You Are Not Writing React
-
-These mistakes happen every single time. Read this table before writing ANY code:
-
-| About to write (WRONG)                            | Write this instead (CORRECT)                                                      |
-| ------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `const [val, setVal] = useState()`                | `let val = $state(initial)`                                                       |
-| `onChange={(e) => setVal(e.target.value)}`        | `{...form.fields.name.as('text')}` in forms; `bind:value` only for non-form state |
-| `onSubmit={e => { e.preventDefault(); fetch() }}` | `form.enhance()` — see Form Trap below                                            |
-| `useEffect(() => { fetch('/api/') }, [])`         | `$derived(await get_items())`                                                     |
-| `<button onClick={handler}>`                      | `<button onclick={handler}>`                                                      |
-| `on:click={handler}` (Svelte 4)                   | `onclick={handler}`                                                               |
-| `export let data` (Svelte 4)                      | `let { data } = $props()`                                                         |
-| `$: computed = x * 2` (Svelte 4)                  | `let computed = $derived(x * 2)`                                                  |
-| `<slot />`                                        | `{@render children()}`                                                            |
-| `try { error(401) } catch {}`                     | Just `error(401, {...})` — it throws by design                                    |
-| `return { status: 401 }`                          | `error(401, { message: '...', code: '...' })`                                     |
-| `import { Card } from 'ui/card'`                  | `import * as Card from '$lib/components/ui/card'`                                 |
-| `<Select.Value>text</Select.Value>`               | `<Select.Trigger placeholder="text" />` (Value missing)                           |
-| `<Button onClick={() => goto('/x')}>`             | `<Button href="/x">`                                                              |
-| `const doubled = useMemo(() => x*2, [x])`         | `let doubled = $derived(x * 2)`                                                   |
-| Separate create + edit forms                      | ONE upsert form with optional `id`                                                |
-
-For the comprehensive React-to-Svelte guide, read `references/svelte5-not-react.md`.
-
-### The Form Trap (Your #1 Error Source)
-
-React trains you to handle forms with onSubmit + preventDefault + state + fetch. **SvelteKit remote functions handle all of that for you:**
-el `<form>` se conecta con spread `{...upsert_x.enhance(...)}`, cada input con `{...upsert_x.fields.name.as('text')}`, y el modo edit se pre-popula con `upsert_x.fields.set({...})`. Nada de onsubmit + fetch manual. Patrón completo con código: `references/forms-recipe.md`.
-- Decisión de diseño UI (qué componente shadcn para qué patrón, tokens semánticos, dark mode, confirmación destructiva): `references/shadcn-ui.md`.
-
-## Workflow: 4 Phases
-
-### Phase 0: Branch
-
-**ALWAYS create a branch before writing any code.** Nunca trabajar sobre la rama default.
-
-```bash
-git checkout -b feat/<KEY-N|issue>-<feature-name>    # e.g., feat/CUST-42-product-crud
-git checkout -b fix/<KEY-N|issue>-<description>      # e.g., fix/87-login-redirect
-git checkout -b feat/<feature-name>                  # sin tarea
-```
-
-Patrón de nombre configurable vía `git config b-pipeline.branchPattern` (o env
-`B_PIPELINE_BRANCH_PATTERN`), placeholders `{type}` `{issue}` `{slug}`; default
-`{type}/{issue}-{slug}`. Con lib.sh sourceado (`. "$PLUGIN_ROOT/scripts/lib.sh"`):
-`git checkout -b "$(bp_branch_name feat <issue> <slug>)"`.
-
-**No worktrees para features simples** — una rama normal basta.
-Si hace falta aislamiento, crea el worktree con `b1-add-worktree`: un `git worktree add`
-directo lo BLOQUEA el hook PreToolUse del plugin (se salta los symlinks de env y el puerto
-que provisiona `setup-worktree.sh`):
+## Fases
 
 ```bash
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
-. "$PLUGIN_ROOT/scripts/lib.sh"
-bash "$PLUGIN_ROOT/skills/b1-add-worktree/scripts/setup-worktree.sh" "feat/<feature-name>" "$(bp_default_branch)" --headless
 ```
 
-### Phase 1: Clarify
+### 0. Rama
 
-**Si viene de una tarea**, lee el cuerpo y todos los comentarios (ver Entry Points). Las aclaraciones y los cambios de alcance suelen estar en los comentarios.
-
-**Explorar barato, antes de leer.** Con `.codegraph/` en el repo, primero `codegraph_explore` (MCP) o `codegraph explore "<símbolos>"` (shell): devuelve el source de los símbolos y quién los llama en una sola llamada. Sin codegraph: `rg -l` para ubicar y `Read` con `offset/limit`. Nunca volcar un archivo de más de 200 líneas al contexto (ni `cat` ni `Read` entero); `node_modules/` solo a través de un `Agent(Explore)` que devuelva un resumen. El contexto debe quedar bajo ~100k tokens: sobre eso el harness compacta y se pierde el plan.
-
-**If the user described the feature directly**, and the request is already clear (entity, operations, screens), skip to Phase 2.
-
-Otherwise, confirm in 1-2 questions:
-
-1. **What entity?** Fields, types, relationships
-2. **What operations?** List + Create/Edit + Delete? Filters? Pagination?
-
-Then propose the file structure — everything colocated in the route folder:
-
-```
-src/routes/<feature>/
-  +page.svelte               # The page itself (UI here; imports ./data.remote)
-  data.remote.ts             # query + form + command — all data ops (SQL-first)
-```
-
-Esos dos archivos son el feature. Los types salen del retorno de cada query; si un componente necesita nombrar uno, `export type` desde `data.remote.ts`. Only add more files — all colocated in the same folder — when justified:
-
-- `<Feature>Form.svelte`, `<Feature>Table.svelte` — componentes del feature, PascalCase: cuando un bloque se repite o `+page.svelte` ya no se lee de una pasada
-- `schemas.ts` — only if the client needs the zod schema (form `preflight` validation)
-- `<nombre>.server.ts` — lógica de servidor que no cabe con claridad en `data.remote.ts`, NOT for simple CRUD
-- `*.spec.ts`, `*.svelte.spec.ts`, `*.e2e.ts` — tests, junto al archivo que prueban
-- `README.md` — solo si hay una decisión o un porqué que el código no explica
-- sub-routes (`new/`, `[id]/`) get their own colocated `+page.svelte`; their data also comes from `../data.remote.ts`
-
-### Phase 1.5: Análisis de impacto (condicional)
-
-**Trigger:** el plan modifica símbolos EXISTENTES — un helper compartido de `$lib`, un `*.remote.ts` que ya tiene consumidores, o `schema.ts`. **Skip greenfield:** si el plan solo crea archivos nuevos en `src/routes/<feature>/`, salta esta fase.
-
-Antes de escribir código, arma la lista de archivos afectados por cada símbolo a modificar:
-
-- Con `.codegraph/` en el repo: tool `codegraph_impact` sobre el símbolo.
-- Sin codegraph: `rg -l '<simbolo>' src`
-
-**Crecimiento de alcance:** si la lista trae archivos fuera del feature que NO están en el plan, resuélvelo ANTES de codear: se agregan al plan de forma explícita, o se dice en el reporte que la tarea es más grande de lo previsto. Nunca tocar archivos no planificados en silencio.
-
-### Phase 2: Build
-
-Write files in this exact order. Use absolute paths, avoid cd. **Batch file writes** — escribe
-todos los archivos y verifica una sola vez. El código copy-paste completo de cada step vive en
-`references/feature-templates.md` (Template 1); acá solo el orden, nombres y gotchas. Para editar
-un feature legacy existente, sigue su patrón interno.
-
-**Step 1: La forma de los datos** — anota qué muestra la pantalla y con qué estructura (columnas
-del listado, indicadores, series, detalle). Esa forma es el retorno de la query y el tipo de la
-pantalla: sin archivo de types. Si la tabla no existe, crea el schema Drizzle primero, con sus
-constraints e índices (skill `postgresql-table-design` si está disponible).
-
-**Step 2: Remote functions** (`data.remote.ts`) — el archivo CORE, SQL-first: una consulta arma la
-forma del Step 1 (`references/sql-first.md`: qué herramienta de PostgreSQL para qué necesidad,
-cómo escribirla con Drizzle y cuándo medir con `EXPLAIN (ANALYZE, BUFFERS)`).
-**Antes de crear cualquier remote function, buscar una igual o parecida y extenderla** — una función sirve a todas las pantallas que la necesiten, se crea UNA vez:
+Nunca sobre la rama por defecto. En el carril de b7/b10 el worktree ya existe: salta esta fase.
 
 ```bash
-rg -n 'export const (get|list|upsert|create|update|delete)_?<entidad>' src/routes --glob '*.remote.ts'
-rg -n '<tabla-drizzle>' src/routes --glob '*.remote.ts'
+. "$PLUGIN_ROOT/scripts/lib.sh"; git checkout -b "$(bp_branch_name feat <KEY-N|issue> <slug>)"
 ```
 
-Si existe: importarla desde su carpeta (`import { get_x } from '../<pantalla>/data.remote'`) o extenderla (parámetro opcional, campo extra) y dejarla en la lista de Phase 1.5. Crear otra solo si el contrato es genuinamente distinto, y decirlo en el resumen.
+Un worktree se crea con `b1-add-worktree`; un `git worktree add` directo lo bloquea el hook del plugin.
 
-`query` (list) + `form` (UN upsert con `id` opcional) + `command` (delete). El archivo remote vive
-en la carpeta del feature, nunca bajo `src/lib/` (el cliente lo importa). Cumple el contrato de
-arriba: guard en la primera línea (`requireUser()` de `$lib/server`, ver `references/slice-spec.md`;
-b6 marca BLOCKER si falta), autorización de cada recurso contra la sesión y validación zod —
-detalle en `references/sveltekit-3-remote-functions.md`.
+### 1. Aclarar
 
-**Step 3: Page** (`+page.svelte`) — la UI va directo en `+page.svelte`: importa `./data.remote`
-y componentes de `./`; sin wrapper `<Feature>Page.svelte`. Filtros en `$state` y query con `$derived(await get_x({ ...filtros }))`,
-form con `{...upsert_x.enhance(...)}` + `fields.as(...)`. El refresco sigue la regla 6 del contrato (`references/sveltekit-3-remote-functions.md`, sección «Caché, concurrencia y actualizaciones»).
-Una pantalla que lista, filtra o exporta registros usa el skill `bt1-data-table`: no armes la tabla a mano.
+- Entrada por tarea: Plan (`get_issue_by_number`) o GitHub (`gh issue view <N> --json number,title,body,comments`). Las decisiones viven en los comentarios.
+- Explora barato: `codegraph explore` primero; sin índice, `rg -l` y `Read` con `offset/limit`. Nunca vuelques un archivo de más de 200 líneas al contexto.
+- Si el pedido ya dice entidad, operaciones y pantallas, pasa a la fase 2. Si no, una o dos preguntas: qué entidad y qué operaciones.
+- Si el plan modifica un símbolo existente (un helper de `#lib`, un `*.remote.ts` con consumidores, `schema.ts`): lista los archivos afectados antes de escribir (`codegraph_impact` o `rg -l '<símbolo>' src`). Un archivo fuera del feature entra al plan de forma explícita o se dice en el reporte.
 
-**Step 4: Protección de página** — no crear `+page.server.ts`, `+layout.server.ts` ni `+page.ts`.
-Los datos los protege el guard de cada remote function; la página la protege `hooks.server.ts`
-(por `event.route.id`). Si la ruta nueva no queda cubierta por el hook, agregarla ahí.
+### 2. Construir
 
-When a feature needs more screens, split into components and sub-route folders
-(`new/+page.svelte`, `[id]/+page.svelte`) — the route folder IS the feature folder (ver Colocation).
+1. **Forma de los datos.** Anota qué muestra la pantalla: columnas, indicadores, detalle. Esa forma es el retorno de la query. Si la tabla no existe, crea el schema Drizzle con sus constraints e índices.
+2. **`data.remote.ts`.** Antes de crear una función, busca una igual y extiéndela: `rg -n 'export const \w*<entidad>' src/routes --glob '*.remote.ts'`. Una función sirve a todas las pantallas que la necesitan.
+3. **`+page.svelte`.** Una `<Region>` por bloque de datos. Si el repo no tiene `src/lib/components/Region.svelte`: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` lo copia junto con la configuración de Playwright.
+4. **`<feature>.e2e.ts`.** El flujo completo de la pantalla: carga sana, cada operación, y sin sesión no hay datos. Plantilla: `references/prueba-navegador.md`.
+5. **Página protegida.** El guard de página vive en `hooks.server.ts` y compara `event.route.id`. Si la ruta nueva no queda cubierta, agrégala ahí.
 
-### Phase 3: Verificar
+Pantallas múltiples: una a la vez, cada una probada en el navegador antes de empezar la siguiente (`references/complex-features.md`).
 
-1. Mientras editas, corre los tests de los archivos tocados.
-2. Conformidad del slice: `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` debe
-   terminar en `SLICE_CHECK ok`. Cada `VIOLATION` se corrige antes de seguir. b6 corre el mismo check.
-3. Con todo en commit, `bash "$PLUGIN_ROOT/scripts/local-ci.sh" . cambio`, una vez. Su última línea
-   (`LOCAL_CI=...`) va en el cuerpo del PR.
-4. La prueba en navegador se hace cuando el cambio es de interfaz y la sesión tiene servidor de
-   desarrollo; un subagente de un lote no la hace. Cómo: `references/verification-checklist.md`.
+### 3. Verificar
 
-El reporte dice qué se probó y qué no.
+1. Mientras editas: `svelte-autofixer` sobre cada `.svelte` tocado y los tests de los archivos tocados.
+2. `check-slice.sh` termina en `SLICE_CHECK ok`. Cada `VIOLATION` se corrige.
+3. Con todo en commit: `local-ci.sh . cambio`, una vez. Guarda la línea `LOCAL_CI=...`.
+4. **Siempre**: `browser-check.sh .` termina en `BROWSER_CHECK=pass`. Guarda la línea. Excepción única: en un carril de b10 la corre el coordinador con tu `.e2e.ts` (`../b7-issue-to-pr/references/carril.md`).
 
-**Demo con video.** Se graba solo a pedido, nunca en cada PR. Es una prueba funcional de Playwright
-con `video: 'on'` que queda en el repo, junto al feature. Si el repo ya tiene guiones de demo, se
-corren con su reinicio de base. Una demo que el cambio toca se corre antes del reporte.
+Las dos líneas van en el cuerpo del PR. El reporte dice qué se probó.
 
-### Phase 4: Finalize
+### 4. Terminar
 
-1. **Documentación del feature, solo si hay un porqué** — una decisión, regla de negocio no obvia,
-   atajo deliberado o problema conocido que el código no explica. Va en la documentación del feature
-   (`README.md` o `docs/`, según el repo). Si el feature ya la tiene y el cambio la invalida,
-   actualízala en el mismo cambio. Sin porqué, no se crea (ver `references/slice-spec.md`).
-2. **Commit on the branch** — invoke `Skill b-pipeline:b3-git-commit` (in pi: load
-   `skills/b3-git-commit/SKILL.md` with `read` and follow it). Pásale la tarea: con `KEY-N` cada
-   mensaje empieza con `KEY-N `; con `#N` agrega `Refs #N`. Do NOT hand-write `git add` +
-   `git commit`. Después del commit, corre el paso 3 de la Fase 3.
-3. **Report to user** — qué se construyó, qué se probó, qué queda listo para merge. El PR lo abre
-   `b4-pull-request` con `--plan=KEY-N` o `--issue=N`.
+1. Documentación del feature solo si hay un porqué que el código no explica (`README.md` en la carpeta).
+2. Commit con `Skill b-pipeline:b3-git-commit` (con `KEY-N` cada mensaje empieza con `KEY-N `; con `#N` agrega `Refs #N`).
+3. Reporte: qué se construyó y las dos líneas de verificación. El PR lo abre `b4-pull-request`.
 
-## Golden Rules
-1. **Auth in remote functions** — `requireUser()` importado de `$lib/server`, never in services
-2. **Colocate in the route folder** — the route folder IS the feature folder (ver Colocation y `references/slice-spec.md`)
-3. **SQL-first.** PostgreSQL filtra, ordena, pagina y calcula; la página lee con `$derived(await ...)`. `$derived` sobre filas ya traídas es solo para presentación (see `references/sql-first.md`)
-4. **snake_case functions** — `get_items`, `upsert_item`, `delete_item`
-5. **Lazy ladder** — stop at the first rung that holds; no unrequested abstraction; sin comentarios en `src/`; el porqué va en la documentación del feature (see `references/simplicity-ladder.md`)
-6. **Explore cheap** — codegraph (or `rg -l`) before reading; never dump a file over 200 lines or anything from `node_modules/` into the context; keep the context under ~100k tokens (compaction at ~164k loses the plan)
+## Referencias
 
-Todo lo demás (upsert único, `$derived` para queries, `fields.as`, namespace imports, `error()` throws, `href`) ya vive en la tabla STOP de arriba.
-
-## When to Read References
-
-| Situation                                     | Read                                   |
-| --------------------------------------------- | -------------------------------------- |
-| Where does this file go? / layout doubts      | `references/slice-spec.md`             |
-| React->Svelte doubts                          | `references/svelte5-not-react.md`      |
-| Tempted to add a layer/abstraction/dependency | `references/simplicity-ladder.md`      |
-| Need copy-paste templates                     | `references/feature-templates.md`      |
-| Agregados, indicadores, ranking, búsqueda, JSONB, índices, `EXPLAIN` | `references/sql-first.md` (+ skill `postgresql-optimization`) |
-| Prueba en navegador                           | `references/verification-checklist.md` |
-| Feature has 4+ screens                        | `references/complex-features.md`       |
-| URL-synced page state (filter/tab/month)      | `references/url-synced-state.md`       |
-| Screen has a create/edit form (`form()` + shadcn) | `references/forms-recipe.md`        |
-| Screen lists/filters/exports DB records       | `bt1-data-table` skill (`../bt1-data-table/SKILL.md`) — invoke it, do NOT hand-roll the table |
-| SK3: auth, caché/refresh, forms, SSR, producción con remote functions | `references/sveltekit-3-remote-functions.md` |
-| Drizzle / Postgres table patterns             | `postgresql-table-design` skill        |
-| Svelte 5 runes                                | `svelte-runes` skill                   |
-| Auth & permissions                            | `../b6-pr-review/references/security-checklist.md` |
-
-> Los skills externos (`postgresql-table-design`, `postgresql-optimization`, `svelte-runes`)
-> son del entorno del usuario: si no aparecen en la lista de skills disponibles, seguir con las references del plugin y decirlo en el reporte. Si un skill externo contradice el contrato de arriba, gana el contrato.
-
-## Complexity Guide
-
-| Size                               | Files | Approach                                                           |
-| ---------------------------------- | ----- | ------------------------------------------------------------------ |
-| Simple (1 entity, 1 screen)        | 2     | Implement directly                                                 |
-| Medium (2-3 entities, 2-3 screens) | 3-6   | Brief plan, implement screen by screen with verification           |
-| Complex (3+ entities, 4+ screens)  | 6-12  | Read `references/complex-features.md` FIRST, then screen by screen |
-
-**Critical for medium/complex:** build by SCREEN not by LAYER. Each screen must pass its tests
-and work before starting the next. This prevents the "50 tasks complete, feature broken"
-failure mode. Read the complex features reference for the full strategy.
+| Situación | Leer |
+| --- | --- |
+| Sintaxis que tu entrenamiento trae vieja | `references/sintaxis-vigente.md` |
+| Caché, refresco, auth, `query.batch`, `query.live`, producción | `references/remote-functions.md` |
+| Regiones, errores con identificador, spans, hooks | `references/regiones-y-telemetria.md` |
+| Escribir y correr la prueba de navegador | `references/prueba-navegador.md` |
+| Paginación, indicadores, detalle, transacción multi-tabla | `references/feature-templates.md` |
+| Formulario con campos shadcn | `references/forms-recipe.md` |
+| Agregados, ranking, búsqueda, JSONB, índices, `EXPLAIN` | `references/sql-first.md` |
+| Dónde va un archivo | `references/slice-spec.md` |
+| Componente shadcn para cada patrón, tokens | `references/shadcn-ui.md` |
+| Feature de 4 o más pantallas | `references/complex-features.md` |
+| Tentación de agregar una capa o una dependencia | `references/simplicity-ladder.md` |
+| Listado, filtros, export | skill `bt1-data-table` |
+| Permisos por operación | `../b6-pr-review/references/security-checklist.md` |

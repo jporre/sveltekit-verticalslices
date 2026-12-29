@@ -6,7 +6,9 @@ allowed-tools: Bash, Read, Write, Skill, Agent
 
 # b10 — lote coordinado
 
-La sesión es el coordinador. El coordinador reparte, revisa, fusiona, verifica una vez y cierra. No implementa tareas grandes y no delega tareas chicas.
+La sesión es el coordinador. El flujo es **coordinador → implementadores en paralelo → prueba en navegador → revisores → merge**. El coordinador reparte, prueba cada PR en el navegador, encarga la revisión, fusiona, verifica una vez y cierra. No implementa tareas grandes y no delega tareas chicas.
+
+Cada paso mecánico es un script con una línea final que el coordinador lee (`LOCAL_CI=`, `BROWSER_CHECK=`, `B6_VERDICT`). El coordinador no lee diffs ni logs completos: lee esas líneas y, ante una falla, las últimas líneas que el script imprime.
 
 Plan es la fuente de verdad: qué hay que hacer, en qué estado está y qué espera a una persona. El PR tiene el código, la revisión y la evidencia de pruebas. El repo tiene `.b-pipeline/project.json` (clave `plan`: MCP, clave del proyecto e ids de columna; si falta, se crea como dice b7, paso 1).
 
@@ -34,6 +36,7 @@ Si una tarea no dice qué se quiere o cómo se comprueba, y no hay una lectura r
 - Un carril por carpeta de feature. Dos tareas que tocan la misma carpeta van al mismo carril, en orden.
 - Una tarea chica (un archivo, sin test nuevo) la hace el coordinador. No se delega.
 - Máximo 6 carriles a la vez. Con más tareas: segunda tanda cuando termine la primera.
+- Antes de crear worktrees, si el lote toca pantallas: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` en el repo principal. Si creó archivos, o falta `@playwright/test`, esa preparación es el primer PR del lote: lo hace el coordinador y se fusiona antes de repartir (`b2-build-feature/references/prueba-navegador.md`, sección «Preparación del repo»).
 - Por carril, desde el repo principal: `bash "$PLUGIN_ROOT/skills/b1-add-worktree/scripts/setup-worktree.sh" "<feat|fix>/<KEY-N>-<slug>" --headless`.
 - Plan, una llamada a la vez y solo desde el coordinador: `update_issue` de cada tarea repartida a `plan.columns.started` (con `startDate` si está vacía). Si el lote es una iniciativa: `update_initiative` con `status: "active"`.
 
@@ -49,23 +52,35 @@ El encargo es corto y apunta a archivos. Plantilla:
 Worktree: <ruta absoluta>. Rama: <rama>.
 Tareas, en este orden: <ruta .b7/lote/KEY-N.md> [, …]
 Reglas: lee y cumple <PLUGIN_ROOT>/skills/b7-issue-to-pr/references/carril.md. Guía de construcción: <PLUGIN_ROOT>/skills/b2-build-feature/SKILL.md.
-Entrega: un PR con título "KEY-N[, KEY-M] resumen". Tu mensaje final es el reporte que define carril.md.
+Entrega: un PR con título "KEY-N[, KEY-M] resumen" y la prueba de navegador (<feature>.e2e.ts) de cada pantalla que tocas. No corres el navegador: lo corre el coordinador. Tu mensaje final es el reporte que define carril.md.
 Entregas trabajo terminado. No dejes una lista de cosas para otro.
 ```
 
-## 4. Revisar
+## 4. Probar en el navegador
+
+Lo hace el coordinador, por PR, apenas llega el reporte de su implementador. Una corrida a la vez (el script comparte candado con `local-ci.sh`):
+
+```bash
+bash "$PLUGIN_ROOT/scripts/browser-check.sh" <worktree> --pr <PR>
+```
+
+- `BROWSER_CHECK=pass` → el PR pasa a revisión (paso 5). No esperes a los demás PR: lanza su revisor y sigue con la prueba del siguiente.
+- `BROWSER_CHECK=fail`, o `motivo=sin-spec` → devuelve al mismo implementador las líneas que imprimió el script y la ruta de `log=`. El implementador corrige, hace commit, corre `local-ci.sh . cambio` y push; el coordinador prueba de nuevo. Después de dos vueltas sin verde, el coordinador corrige.
+- `motivo=sin-interfaz` → el PR no toca pantallas; pasa a revisión.
+
+## 5. Revisar
 
 Por PR, un revisor independiente: `Agent(subagent_type="general-purpose", model="opus")` con este encargo:
 
 ```
 Lee y sigue <PLUGIN_ROOT>/skills/b6-pr-review/SKILL.md con argumentos "<PR> --auto --light".
-No corras tests ni build: la evidencia es la línea LOCAL_CI del cuerpo del PR.
+No corras tests, build ni navegador: la evidencia son las líneas LOCAL_CI y BROWSER_CHECK del cuerpo del PR.
 Responde solo la línea B6_VERDICT y, si blockers>0, una línea por blocker con archivo y causa.
 ```
 
-`blockers>0` → el mismo implementador (o el coordinador si es chico) arregla en ese PR y el revisor mira de nuevo, una vez. Los avisos menores se arreglan en ese PR o se rechazan con una razón. Ningún hallazgo se convierte en tarea ni en PR aparte.
+`blockers>0` → el mismo implementador (o el coordinador si es chico) arregla en ese PR, el coordinador repite la prueba en navegador (la línea `BROWSER_CHECK` debe ser del último commit del PR), y el revisor mira de nuevo, una vez. Los avisos menores se arreglan en ese PR o se rechazan con una razón. Ningún hallazgo se convierte en tarea ni en PR aparte.
 
-## 5. Fusionar y verificar una vez
+## 6. Fusionar y verificar una vez
 
 Fusiona en serie los PR con `blockers=0`: `gh pr merge <PR> --squash --delete-branch`. No corras CI entre un merge y otro. Un conflicto aditivo (CHANGELOG, listas) se resuelve en el momento; un conflicto de lógica vuelve a su carril.
 
@@ -73,11 +88,12 @@ Con todo fusionado, una sola verificación sobre la rama principal actualizada:
 
 ```bash
 git pull --ff-only && CI_BASE="$BASE_LOTE" bash "$PLUGIN_ROOT/scripts/local-ci.sh" . integracion
+CI_BASE="$BASE_LOTE" bash "$PLUGIN_ROOT/scripts/browser-check.sh" .      # las pantallas del lote, ya integradas
 ```
 
-`LOCAL_CI=fail` → el coordinador arregla en un PR de corrección y repite. No se abre una tarea para eso.
+`LOCAL_CI=fail` o `BROWSER_CHECK=fail` → el coordinador arregla en un PR de corrección y repite. No se abre una tarea para eso.
 
-## 6. Cerrar en el mismo turno
+## 7. Cerrar en el mismo turno
 
 Por tarea terminada, desde el coordinador y de a una llamada:
 
@@ -91,12 +107,12 @@ Si todas las tareas de la iniciativa quedaron en `completed`: `update_initiative
 
 Limpieza, desde el repo principal: `bash "$PLUGIN_ROOT/skills/b9-close/scripts/cleanup-worktree.sh" <ruta del worktree> --branch <rama>` por worktree, ramas locales borradas, ningún proceso en segundo plano, `git status` limpio en el repo principal.
 
-## 7. Reporte
+## 8. Reporte
 
-Una tabla: tarea, estado (`completed` | `needs-info` | `omitida`), PR. Después la línea `LOCAL_CI=...` de la verificación integrada. Después, una línea por tarea en «Needs info» con su pregunta. Nada más: sin recomendaciones, sin ofertas, sin «próximos pasos».
+Una tabla: tarea, estado (`completed` | `needs-info` | `omitida`), PR. Después las líneas `LOCAL_CI=...` y `BROWSER_CHECK=...` de la verificación integrada. Después, una línea por tarea en «Needs info» con su pregunta. Nada más: sin recomendaciones, sin ofertas, sin «próximos pasos».
 
 ```
-B10_DONE lote=<iniciativa|n tareas> completed=<n> needs_info=<n> prs=<n> ci=<pass|fail>
+B10_DONE lote=<iniciativa|n tareas> completed=<n> needs_info=<n> prs=<n> ci=<pass|fail> navegador=<pass|fail>
 ```
 
 ## Salida a producción
@@ -113,5 +129,7 @@ Con `LOCAL_CI=pass nivel=golive`: el paso de versión del repo (por ejemplo `pnp
 
 - No lanza coordinadores dentro de un carril. No lanza más de un revisor por PR.
 - No corre `golive` ni la suite completa para fusionar un lote.
+- No fusiona un PR que toca pantallas sin `BROWSER_CHECK=pass` de su último commit.
+- No corre dos pruebas de navegador a la vez, ni delega el navegador a un subagente.
 - No pregunta «¿fusiono?» ni «¿sigo?» después de un pedido de lote.
 - No escribe en Plan desde subagentes ni en paralelo.

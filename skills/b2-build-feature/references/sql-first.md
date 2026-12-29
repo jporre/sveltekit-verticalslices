@@ -27,24 +27,25 @@ Son dos archivos: `data.remote.ts` (pasos 2 y 3) y `+page.svelte` (paso 4).
 
 ```svelte
 <script lang="ts">
-  import { get_indicadores } from './data.remote'
+  import Region from '#lib/components/Region.svelte'
+  import { get_indicadores } from './data.remote.ts'
 
   let sede = $state<string | null>(null)
   let periodo = $state(2026)
   let especialidad = $state<string | null>(null)
-
-  const indicadores = $derived(await get_indicadores({ sede, periodo, especialidad }))
 </script>
 
-<p>{indicadores.total} solicitudes, {indicadores.variacion_pct ?? '—'}% contra el período anterior</p>
+<Region nombre="indicadores">
+  {const indicadores = $derived(await get_indicadores({ sede, periodo, especialidad }))}
+  <p>{indicadores.total} solicitudes, {indicadores.variacion_pct ?? '—'}% contra el período anterior</p>
+</Region>
 ```
 
 - La caché es de `query()`: los mismos argumentos dan la misma instancia y una sola petición, aunque la lean varios componentes. `$derived` aporta la reactividad.
 - El dato remoto se lee como una variable local. Si a la pantalla le falta un valor, se agrega a la consulta.
 - Una query por juego de argumentos: lo que cambia junto, viaja junto. Un detalle con paginación propia es otra `query`, para que cambiar de página no recalcule los indicadores.
 - Un campo de texto libre actualiza el filtro al confirmar (`onchange` o Enter) o con una espera corta. Un filtro por tecla es una petición por tecla.
-- Un filtro que se comparte por enlace vive en la URL: `url-synced-state.md`.
-- Estados de espera y error: `sveltekit-3-remote-functions.md`, sección «SSR, reactividad y estados de espera».
+- Estados de espera y error: cada bloque en su `<Region>` (`regiones-y-telemetria.md`).
 
 ## La consulta: qué herramienta para qué necesidad
 
@@ -85,8 +86,8 @@ Una petición devuelve total, mediana, percentil 90, variación contra el año a
 import { query } from '$app/server'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { db } from '$lib/server/db'
-import { requirePermission } from '$lib/server/auth'
+import { db } from '#lib/server/db/index.ts'
+import { requirePermission } from '#lib/server/auth.ts'
 
 type Tablero = {
   total: number
@@ -99,9 +100,9 @@ type Tablero = {
 }
 
 const filtros = z.object({
-  sede: z.string().uuid().nullable(),
+  sede: z.uuid().nullable(),
   periodo: z.number().int().min(2000).max(2100),
-  especialidad: z.string().uuid().nullable(),
+  especialidad: z.uuid().nullable(),
 })
 
 export const get_indicadores = query(filtros, async ({ sede, periodo, especialidad }) => {

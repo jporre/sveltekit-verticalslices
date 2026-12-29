@@ -10,7 +10,7 @@
     {
       "name": "b-pipeline",
       "description": "Pipeline tarea de Plan -> PR revisado -> merge: una tarea (b7), lote coordinado (b10), CI local por niveles, worktrees, commit, PR, revisión y cierre.",
-      "version": "2.1.2",
+      "version": "3.0.0",
       "source": "./"
     }
   ]

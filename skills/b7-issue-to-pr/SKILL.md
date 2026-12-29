@@ -63,7 +63,7 @@ El worktree queda en `<carpeta padre>/worktrees/<KEY-N>-<slug-corto>`. Desde aqu
 
 ### 4. Implementar
 
-Lee `references/carril.md` y cúmplelo. Para el cómo: `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (remote functions, formularios, layout). Una tabla de datos usa el skill `bt1-data-table`. Respeta el layout que el repo ya usa.
+Lee `references/carril.md` y cúmplelo. Para el cómo: `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (una pantalla son dos archivos: `+page.svelte` y `data.remote.ts`; sin `load` ni form actions; cada bloque de datos en su región; prueba de navegador junto a la pantalla). Una tabla de datos usa el skill `bt1-data-table`. Respeta el layout que el repo ya usa.
 
 Mientras editas corre solo los tests de los archivos tocados: `pnpm test:unit related --run <archivos>`.
 
@@ -72,24 +72,27 @@ Mientras editas corre solo los tests de los archivos tocados: `pnpm test:unit re
 ```bash
 # Skill(b-pipeline:b3-git-commit) — mensaje: "KEY-N resumen del cambio"
 bash "$PLUGIN_ROOT/scripts/local-ci.sh" "$WORKTREE" cambio     # límite de 10 minutos
+bash "$PLUGIN_ROOT/scripts/browser-check.sh" "$WORKTREE"       # navegador real, solo las pantallas tocadas
 ```
 
-- `LOCAL_CI=pass` → paso 6. Guarda la línea completa.
+- `LOCAL_CI=pass` y `BROWSER_CHECK=pass` → paso 6. Guarda las dos líneas completas.
+- `BROWSER_CHECK=fail` → la salida trae la aserción que falló. Corrige la pantalla, haz commit y corre los dos comandos de nuevo. `motivo=sin-spec`: falta el `.e2e.ts` de una carpeta tocada; escríbelo. `motivo=sin-playwright`: prepara el repo como dice `b2-build-feature/references/prueba-navegador.md` (sección «Preparación del repo»), en este mismo PR.
+- `motivo=sin-interfaz` → el cambio no toca pantallas; la línea queda en `pass` y va igual al PR.
 - `LOCAL_CI=fail` → las últimas líneas de la salida traen el error. Arregla, haz commit y corre de nuevo. Si el mismo error vuelve después de dos arreglos, cambia de enfoque.
 - `motivo=sin-ci.sh` → el repo no tiene CI. Crea `ci.sh` en la raíz desde `$PLUGIN_ROOT/templates/ci.sh`, ajústalo a los scripts de `package.json`, inclúyelo en el PR y corre de nuevo.
 
-No corras build, e2e ni la suite completa. Eso es de la salida a producción (b10, sección «Salida a producción»).
+No corras build ni la suite completa de e2e. Eso es de la salida a producción (b10, sección «Salida a producción»).
 
 ### 6. PR y revisión
 
-Escribe el cuerpo en `.b7/pr-body.md`: qué cambia y por qué (lenguaje de negocio), cómo se probó, y la línea `LOCAL_CI=...`.
+Escribe el cuerpo en `.b7/pr-body.md`: qué cambia y por qué (lenguaje de negocio), cómo se probó, y las líneas `LOCAL_CI=...` y `BROWSER_CHECK=...`.
 
 ```
 Skill(b-pipeline:b4-pull-request "--plan=<KEY-N> --body-file .b7/pr-body.md")      # GitHub: "--issue=<N> --body-file ..."
 Skill(b-pipeline:b6-pr-review "<PR> --auto --light")
 ```
 
-`B6_VERDICT ... blockers=N` con N > 0: arregla en el mismo PR, commit, `local-ci.sh "$WORKTREE" cambio`, push, y revisa una vez más. Los avisos menores se arreglan o se rechazan con una razón en el PR; no se convierten en tareas.
+`B6_VERDICT ... blockers=N` con N > 0: arregla en el mismo PR, commit, `local-ci.sh "$WORKTREE" cambio`, `browser-check.sh "$WORKTREE" --pr <PR>` (actualiza la línea en el PR; la de `LOCAL_CI` se actualiza con `gh pr edit`), push, y revisa una vez más. Los avisos menores se arreglan o se rechazan con una razón en el PR; no se convierten en tareas.
 
 ### 7. Cerrar
 

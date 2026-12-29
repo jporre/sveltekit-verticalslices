@@ -89,7 +89,15 @@ La evidencia es la línea `LOCAL_CI=pass` del cuerpo del PR, con `sha=` igual a 
 bash "$PLUGIN_ROOT/scripts/local-ci.sh" "$WORKTREE" cambio
 ```
 
-y agrega su última línea al cuerpo (`gh pr view "$PR" --json body --jq .body`, sumar la línea, `gh pr edit "$PR" --body-file <archivo>`). `LOCAL_CI=fail` se arregla en el PR: commit, push y de nuevo este paso. No se leen checks de GitHub. Sin worktree y sin evidencia válida, el PR queda abierto con `motivo=sin-evidencia`.
+y agrega su última línea al cuerpo (`gh pr view "$PR" --json body --jq .body`, sumar la línea, `gh pr edit "$PR" --body-file <archivo>`). `LOCAL_CI=fail` se arregla en el PR: commit, push y de nuevo este paso.
+
+Si el PR toca un `.svelte` o un `*.remote.ts`, la segunda evidencia es la línea `BROWSER_CHECK=pass` con `sha=` igual al inicio de `$HEAD_SHA`. Si falta o el `sha` no coincide (commits o rebase posteriores), corre una vez, con todo en commit y push:
+
+```bash
+bash "$PLUGIN_ROOT/scripts/browser-check.sh" "$WORKTREE" --pr "$PR"     # escribe la línea en el PR
+```
+
+`BROWSER_CHECK=fail` se arregla en el PR igual que `LOCAL_CI=fail`. No se leen checks de GitHub. Sin worktree y sin evidencia válida, el PR queda abierto con `motivo=sin-evidencia`.
 
 ## PASO 4: Revisión
 

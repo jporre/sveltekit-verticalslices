@@ -30,7 +30,7 @@ A **fetch-once, explore-offline** table:
   a "Columns" popover (show/hide + reorder, remembered in localStorage) plus
   drag-and-drop header reorder, pagination, XLSX export, and a view switcher:
   **table / cards / kanban** over the one tanstack instance.
-- Shared **infrastructure** copied into `$lib/components/ui/data-table/`.
+- Shared **infrastructure** copied into `src/lib/components/ui/data-table/`.
 
 ## How the pieces fit
 
@@ -61,14 +61,15 @@ Then check, in order:
    package manager. TanStack Table **v8 is not compatible** — a bare
    `@tanstack/table-core` dependency or a v8 adapter is a signal to install v9
    and migrate the imports, not to keep the old adapter. SvelteKit must be
-   ≥ 2.5x with `kit.experimental.remoteFunctions: true` (the page reads
-   `query.current`; the command uses `requested()`).
+   ≥ 3.7 with `experimental.remoteFunctions: true` inside `sveltekit({...})` in
+   `vite.config.ts` (the page reads `query.current`; the command uses
+   `requested()`).
 3. **shadcn-svelte components** — the table needs `table`, `button`, `input`,
    `badge`, `card`, `command`, `popover`, `separator` (and `dialog`, which
    `command` imports). Add any that are missing
    (`npx shadcn-svelte@latest add <name>`).
 4. **Date formatting** — the templates import a `formatDate(date, 'dd-MM-yyyy' | 'yyyy-MM-dd')`
-   from `$lib/utils/format-date`. If the project has its own date util, use
+   from `#lib/utils/format-date.ts`. If the project has its own date util, use
    that instead; if it has none, inline a small formatter. Don't invent a
    dependency.
 
@@ -186,7 +187,7 @@ Copy into `src/lib/components/ui/data-table/` (create it if absent):
 | `table-export.ts` | XLSX export driven by column meta |
 | `table-meta.d.ts` | Augments tanstack `ColumnMeta` with `export` config |
 
-If the project **already has** a v8-era `$lib/components/ui/data-table/`
+If the project **already has** a v8-era `src/lib/components/ui/data-table/`
 (`createSvelteTable`, `flex-render.svelte`, `render-helpers.ts`,
 `data-table.svelte.ts`), it is incompatible with v9: delete those adapter files
 and import from `@tanstack/svelte-table` instead. Keep (or re-add) the four
@@ -243,7 +244,11 @@ delete. Don't leave an unused kanban in a table that has no lane column.
 1. Adapt `references/EXAMPLE-Page.svelte` into `src/routes/<feature>/+page.svelte`:
    the page is the screen, with no wrapper component. Data flow:
    `const q = $derived(get_x(filters))` + `q.current`. After a mutation, the
-   server handler refreshes the query.
+   server handler refreshes the query. This is the one screen type that reads
+   the query object instead of `await` inside `<Region>` (b2-build-feature):
+   `q.current` keeps the rows on screen while a new filter loads. Keep the
+   `data-region`, `data-region-pending` and `data-region-error` attributes of
+   the example — the browser test and error reports identify the block by them.
 2. **If — and only if — the query is slow and users revisit the same filters**,
    add the stale-while-revalidate cache: **read `references/caching.md`**. It is
    opt-in; the plain page is the right default. (The user chose "optional,
@@ -255,15 +260,17 @@ delete. Don't leave an unused kanban in a table that has no lane column.
 - Run the project's type-checker (e.g. `pnpm check:machine` / `svelte-check`)
   and fix every error. The `column as any` casts in column defs are expected
   tanstack/Svelte generics friction — leave those.
-- If a Svelte MCP server is available, run `svelte-autofixer` on the new
-  components and apply its fixes.
-- Sanity-check in the browser: sort a column, open each filter type, type in
-  the global search, toggle a column off in the "Columns" popover and reload
-  (it should stay off), drag a header grip onto another header, export to
-  Excel. Then the views checklist at the end of `views.md` (group + expand,
-  cards, kanban search + drag). Type-check alone does not catch UI bugs — the
-  `autoResetExpanded` and `requested()` requirements were both found only in
-  the browser.
+- Run `npx -y @sveltejs/mcp svelte-autofixer <file> --async --svelte-version <installed>`
+  on the new components and apply its fixes.
+- **Always test in a real browser, as code.** Write `<feature>.e2e.ts` next to
+  the page (`b2-build-feature/references/prueba-navegador.md`) and run
+  `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` until it prints
+  `BROWSER_CHECK=pass`. The test covers: `pantallaSana(page)` after load, sort
+  a column, each filter type, the global search, toggle a column off in the
+  "Columns" popover and reload (it stays off), and each view the table offers
+  (the checklist at the end of `views.md`: group + expand, cards, kanban
+  move). Type-check alone does not catch UI bugs — the `autoResetExpanded` and
+  `requested()` requirements were both found only in the browser.
 
 ## Design notes — keep these intact
 

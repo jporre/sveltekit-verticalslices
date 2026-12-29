@@ -24,13 +24,13 @@ import type {HTMLAttributes} from 'svelte/elements'
 import type {Column, RowData, TableFeatures} from '@tanstack/svelte-table'
 import type {WithoutChildren} from 'bits-ui'
 import type {Component} from 'svelte'
-import {cn} from '$lib/utils.js'
-import Button from '$lib/components/ui/button/button.svelte'
-import Input from '$lib/components/ui/input/input.svelte'
-import {Badge} from '$lib/components/ui/badge/index.js'
-import * as Command from '$lib/components/ui/command/index.js'
-import * as Popover from '$lib/components/ui/popover/index.js'
-import {Separator} from '$lib/components/ui/separator/index.js'
+import {cn} from '#lib/utils.ts'
+import Button from '#lib/components/ui/button/button.svelte'
+import Input from '#lib/components/ui/input/input.svelte'
+import {Badge} from '#lib/components/ui/badge/index.ts'
+import * as Command from '#lib/components/ui/command/index.ts'
+import * as Popover from '#lib/components/ui/popover/index.ts'
+import {Separator} from '#lib/components/ui/separator/index.ts'
 import {SvelteSet} from 'svelte/reactivity'
 
 type Props = HTMLAttributes<HTMLDivElement> & {
@@ -178,13 +178,13 @@ function clearDateFilter() {
                 <Command.Empty>{STRINGS.noResults}</Command.Empty>
                 <Command.Group>
                   {#each resolvedFilterOptions as option (option)}
-                    {@const isSelected = selectedValues.has(option.value)}
+                    {const isSelected = $derived(selectedValues.has(option.value))}
                     <Command.Item onSelect={() => handleOptionSelect(option.value)}>
                       <div class={cn('border-primary mr-2 flex size-4 items-center justify-center rounded-sm border', isSelected ? 'bg-primary text-primary-foreground' : 'opacity-50 [&_svg]:invisible')}>
                         <CheckIcon class="size-4" />
                       </div>
                       {#if option.icon}
-                        {@const Icon = option.icon}
+                        {const Icon = $derived(option.icon)}
                         <Icon class="text-muted-foreground mr-2" />
                       {/if}
                       <span>{option.label}</span>
@@ -300,13 +300,13 @@ function clearDateFilter() {
                   <Command.Empty>{STRINGS.noResults}</Command.Empty>
                   <Command.Group>
                     {#each resolvedFilterOptions as option (option)}
-                      {@const isSelected = selectedValues.has(option.value)}
+                      {const isSelected = $derived(selectedValues.has(option.value))}
                       <Command.Item onSelect={() => handleOptionSelect(option.value)}>
                         <div class={cn('border-primary mr-2 flex size-4 items-center justify-center rounded-sm border', isSelected ? 'bg-primary text-primary-foreground' : 'opacity-50 [&_svg]:invisible')}>
                           <CheckIcon class="size-4" />
                         </div>
                         {#if option.icon}
-                          {@const Icon = option.icon}
+                          {const Icon = $derived(option.icon)}
                           <Icon class="text-muted-foreground mr-2" />
                         {/if}
                         <span>{option.label}</span>

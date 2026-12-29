@@ -237,12 +237,11 @@ Todo lo demás (upsert único, `$derived` para queries, `fields.as`, namespace i
 | Screen has a create/edit form (`form()` + shadcn) | `references/forms-recipe.md`        |
 | Screen lists/filters/exports DB records       | `bt1-data-table` skill (`../bt1-data-table/SKILL.md`) — invoke it, do NOT hand-roll the table |
 | SK3: auth, caché/refresh, forms, SSR, producción con remote functions | `references/sveltekit-3-remote-functions.md` |
-| Remote function details / forms               | `using-remote-functions` skill         |
 | Drizzle / Postgres table patterns             | `postgresql-table-design` skill        |
 | Svelte 5 runes                                | `svelte-runes` skill                   |
 | Auth & permissions                            | `../b6-pr-review/references/security-checklist.md` |
 
-> Los skills externos (`using-remote-functions`, `postgresql-table-design`, `postgresql-optimization`, `svelte-runes`)
+> Los skills externos (`postgresql-table-design`, `postgresql-optimization`, `svelte-runes`)
 > son del entorno del usuario: si no aparecen en la lista de skills disponibles, seguir con las references del plugin y decirlo en el reporte. Si un skill externo contradice el contrato de arriba, gana el contrato.
 
 ## Complexity Guide

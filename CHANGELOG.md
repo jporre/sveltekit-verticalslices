@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-29
+
+### Borrado
+
+- Las referencias al skill externo `using-remote-functions` en b2 (tabla de referencias y `forms-recipe.md`) y en bt1. Ese skill enseñaba la configuración de SvelteKit 2 y el refresco desde el cliente como primera opción, y ya no está instalado. Las remote functions se aprenden de las references del plugin: el contrato de b2, `sql-first.md`, `sveltekit-3-remote-functions.md` y `forms-recipe.md`.
+
 ## [2.1.0] — 2026-12-29
 
 Un feature son dos archivos y PostgreSQL hace el procesamiento de datos. Las instrucciones de b2, b6 y bt1 decían cosas distintas sobre esto; ahora dicen lo mismo.

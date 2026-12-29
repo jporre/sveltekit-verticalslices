@@ -150,5 +150,4 @@ every keystroke is instant — no round-trip — and export covers the whole set
 - **Map db → UI type** explicitly. Don't leak raw db column shapes to the
   client; the `OrderRow` type is the contract the table is built against.
 - Follow the project's existing remote-function conventions for auth and
-  errors. If the project has a `using-remote-functions` skill or
-  `.remote.ts` files already, match them.
+  errors. If the project already has `.remote.ts` files, match them.

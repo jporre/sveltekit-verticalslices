@@ -108,7 +108,7 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
 ```
 
 **Native fields** (`Input`, `Textarea`) forward the spread — always prefer them. Use `.as()`:
-`text | email | password | url | tel | number | date | datetime-local | time`. Full list: `../../using-remote-functions/FORM.md`.
+`text | email | password | url | tel | number | date | datetime-local | time`. Full list: <https://svelte.dev/docs/kit/remote-functions#form>.
 
 ---
 

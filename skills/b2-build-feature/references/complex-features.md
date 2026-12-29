@@ -78,8 +78,8 @@ Start with the screen that has the fewest dependencies:
 
 For each screen, write these files in order:
 
-1. Add types/schemas IF this screen introduces new entities
-2. Add remote functions for THIS screen only
+1. Write down the data shape THIS screen shows; add the Drizzle schema IF it introduces new entities
+2. Add remote functions for THIS screen only: one SQL-first query builds that shape (`sql-first.md`)
 3. Write the UI component
 4. Wire the route
 5. **VERIFY**: `pnpm check:machine` + browser test
@@ -101,7 +101,7 @@ All split targets stay INSIDE the feature route folder — never `src/lib/featur
 
 | Situation                                    | Split? | How (all in the route folder)                       |
 | -------------------------------------------- | ------ | --------------------------------------------------- |
-| Multiple screens sharing types               | Yes    | One `<feature>-types.ts`                             |
+| Multiple screens sharing types               | No     | `export type` from `data.remote.ts`                  |
 | Complex validation schemas                   | Yes    | One `schemas.ts`                                     |
 | Business logic beyond CRUD                   | Yes    | `<nombre>.server.ts` next to `data.remote.ts`       |
 | Multiple destination types (adapter pattern) | Yes    | One `<destino>.server.ts` per adapter               |

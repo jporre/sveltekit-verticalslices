@@ -108,7 +108,7 @@ Si algo falla: corrige, corre de nuevo los tests de los archivos tocados y repit
 | ---------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
 | Blank page                                     | Missing route file                  | Create `+page.svelte` in the feature route folder  |
 | 401 error                                      | Auth check in remote fn             | Ensure user is logged in, or check `requireUser()` |
-| Type error in template                         | Wrong property name                 | Check `InferSelectModel` types match DB columns    |
+| Type error in template                         | Wrong property name                 | Check the query's return shape in `data.remote.ts` |
 | Form doesn't submit                            | Missing `enhance()` or wrong spread | Use `{...form.enhance(...)}` pattern               |
 | Form submits but list doesn't update           | Missing server refresh              | `get_items(<args>).refresh()` inside the `form`    |
 | Select doesn't work                            | Using `Select.Value`                | Use `<Select.Trigger placeholder="..." />` instead |

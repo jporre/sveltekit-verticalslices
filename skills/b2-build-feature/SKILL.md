@@ -6,8 +6,8 @@ description: 'Construye una pantalla SvelteKit (CRUD, form, dashboard, página d
 
 # Build Feature
 
-SvelteKit features are SMALL. Typical feature = 3-5 files, 15-35 KB total.
-No unnecessary layers. The shortest path: **Drizzle query -> remote function -> Svelte component**.
+Un feature son DOS archivos: `+page.svelte` y `data.remote.ts`. Un tercero necesita una razón de la tabla de `references/slice-spec.md`.
+El camino más corto: **PostgreSQL arma el resultado -> una remote function lo entrega -> la página lo lee con `$derived(await ...)`**.
 
 **Build lazy: stop at the first rung that holds.** Need it at all? (YAGNI, skip and say so) → stdlib/SvelteKit does it? → native platform feature (`<input type="date">`, CSS, DB constraint)? → already-installed dep? → one line? → only then the minimum code. No abstraction nobody asked for, no service layer for CRUD, no `query → fn → drizzle-wrapper → fn → query` indirection — the remote function queries Drizzle directly. Fewest files, shortest working diff. A deliberate shortcut is written in the feature's docs, not in a code comment. Full discipline: `references/simplicity-ladder.md`.
 
@@ -16,17 +16,18 @@ No unnecessary layers. The shortest path: **Drizzle query -> remote function -> 
 1. Las remote functions son la única vía de datos del feature. Sin `load()`, sin `+page.server.ts` y sin `+server.ts` para consumo interno.
 2. La primera línea de cada función es el guard: `requireUser()` o `requirePermission('verbo:sustantivo')`. La seguridad vive dentro de la función, no en el layout.
 3. Toda entrada se valida con zod. No confíes en un id que llega del cliente: compruébalo contra el usuario.
-4. La base filtra, ordena, pagina, agrupa y calcula. Sin consultas dentro de un ciclo.
-5. Después de un command, refresca cada lectura afectada con `.refresh()` explícito, con los mismos argumentos de la instancia que la pantalla usa. No uses `.updates()` del lado del cliente.
-6. Un command que cambia permisos vacía las cachés de permisos y de sesión.
-7. Los formularios usan el form remoto con `field.as(...)`, y `.for(id)` cuando hay uno por registro. Sin la abstracción Form de shadcn-svelte.
-8. Estas reglas se comprueban con un test de estructura del repo, no con revisión manual.
+4. SQL-first: PostgreSQL filtra, ordena, pagina, agrupa y calcula, y entrega la forma que la pantalla pinta, en el menor número de viajes. JavaScript no agrega ni vuelve a filtrar filas. Sin consultas dentro de un ciclo. Guía completa: `references/sql-first.md`.
+5. La página lee con `$derived(await get_x({ ...filtros }))`. Los filtros son `$state` (o la URL) y viajan como argumentos validados; al cambiar uno, la lectura se repite sola. El tipo de la pantalla es el retorno de la query.
+6. Después de un command, el servidor refresca cada lectura afectada con `.refresh()` explícito, con los mismos argumentos de la instancia que la pantalla usa. `.updates()` en el cliente solo para una actualización optimista con `.withOverride(...)`, junto con `requested(...)` en el servidor.
+7. Un command que cambia permisos vacía las cachés de permisos y de sesión.
+8. Los formularios usan el form remoto con `field.as(...)`, y `.for(id)` cuando hay uno por registro. Sin la abstracción Form de shadcn-svelte.
+9. Estas reglas se comprueban con un test de estructura del repo, no con revisión manual.
 
 ## Colocation
 
 **The route folder IS the feature folder.** Todo el código de la pantalla vive en `src/routes/<feature>/`: página, remote functions, componentes y types. `src/lib/` queda mínimo: solo lo compartido de verdad (shadcn `$lib/components/ui`, `$lib/server/db`, auth, helpers que usan 3 features o más). Ningún `*.remote.ts` bajo `src/lib/`. Sin `src/lib/features/`, sin wrappers delgados.
 
-Layout interno: plano por defecto (`data.remote.ts`, componentes y `<feature>-types.ts` junto a `+page.svelte`). Si el `CLAUDE.md` del repo define otro layout dentro de la carpeta (`server/`, `ui/`, `tests/`, `docs/`), sigue ese.
+Layout interno: plano por defecto (`data.remote.ts` junto a `+page.svelte`). Si el `CLAUDE.md` del repo define otro layout dentro de la carpeta (`server/`, `ui/`, `tests/`, `docs/`), sigue ese.
 
 **Sin comentarios en `src/`.** El porqué va en la documentación del feature (`README.md` o `docs/`, según el repo).
 
@@ -120,10 +121,9 @@ src/routes/<feature>/
   data.remote.ts             # query + form + command — all data ops (SQL-first)
 ```
 
-Only add more files — all colocated in the same folder — when justified:
+Esos dos archivos son el feature. Los types salen del retorno de cada query; si un componente necesita nombrar uno, `export type` desde `data.remote.ts`. Only add more files — all colocated in the same folder — when justified:
 
 - `<Feature>Form.svelte`, `<Feature>Table.svelte` — componentes del feature, PascalCase: cuando un bloque se repite o `+page.svelte` ya no se lee de una pasada
-- `<feature>-types.ts` — solo si los types no caben exportados desde `data.remote.ts`
 - `schemas.ts` — only if the client needs the zod schema (form `preflight` validation)
 - `<nombre>.server.ts` — lógica de servidor que no cabe con claridad en `data.remote.ts`, NOT for simple CRUD
 - `*.spec.ts`, `*.svelte.spec.ts`, `*.e2e.ts` — tests, junto al archivo que prueban
@@ -148,11 +148,14 @@ todos los archivos y verifica una sola vez. El código copy-paste completo de ca
 `references/feature-templates.md` (Template 1); acá solo el orden, nombres y gotchas. Para editar
 un feature legacy existente, sigue su patrón interno.
 
-**Step 1: Types** (`<feature>-types.ts`) — `InferSelectModel` sobre la tabla Drizzle; en features
-simples exporta los types directo desde `data.remote.ts`. Si la tabla no existe, crea el
-schema Drizzle primero (skill `postgresql-table-design` si está disponible).
+**Step 1: La forma de los datos** — anota qué muestra la pantalla y con qué estructura (columnas
+del listado, indicadores, series, detalle). Esa forma es el retorno de la query y el tipo de la
+pantalla: sin archivo de types. Si la tabla no existe, crea el schema Drizzle primero, con sus
+constraints e índices (skill `postgresql-table-design` si está disponible).
 
-**Step 2: Remote functions** (`data.remote.ts`) — el archivo CORE, SQL-first.
+**Step 2: Remote functions** (`data.remote.ts`) — el archivo CORE, SQL-first: una consulta arma la
+forma del Step 1 (`references/sql-first.md`: qué herramienta de PostgreSQL para qué necesidad,
+cómo escribirla con Drizzle y cuándo medir con `EXPLAIN (ANALYZE, BUFFERS)`).
 **Antes de crear cualquier remote function, buscar una igual o parecida y extenderla** — una función sirve a todas las pantallas que la necesiten, se crea UNA vez:
 
 ```bash
@@ -169,7 +172,7 @@ b6 marca BLOCKER si falta), autorización de cada recurso contra la sesión y va
 detalle en `references/sveltekit-3-remote-functions.md`.
 
 **Step 3: Page** (`+page.svelte`) — la UI va directo en `+page.svelte`: importa `./data.remote`
-y componentes de `./`; sin wrapper `<Feature>Page.svelte`. Query con `$derived(await get_x())`,
+y componentes de `./`; sin wrapper `<Feature>Page.svelte`. Filtros en `$state` y query con `$derived(await get_x({ ...filtros }))`,
 form con `{...upsert_x.enhance(...)}` + `fields.as(...)`. El refresco lo hace el servidor: dentro del `form` o `command`, `get_x(<mismos argumentos>).refresh()` después de confirmar la transacción (`references/sveltekit-3-remote-functions.md`, sección «Caché, concurrencia y actualizaciones»). Sin `.updates()` en el cliente.
 Una pantalla que lista, filtra o exporta registros usa el skill `bt1-data-table`: no armes la tabla a mano.
 
@@ -212,7 +215,7 @@ corren con su reinicio de base. Una demo que el cambio toca se corre antes del r
 ## Golden Rules
 1. **Auth in remote functions** — `requireUser()` importado de `$lib/server`, never in services
 2. **Colocate in the route folder** — the route folder IS the feature folder (ver Colocation y `references/slice-spec.md`)
-3. **La base filtra, ordena, pagina y calcula.** `$derived` es para estado de la interfaz, no para filtrar filas.
+3. **SQL-first.** PostgreSQL filtra, ordena, pagina y calcula; la página lee con `$derived(await ...)`. `$derived` sobre filas ya traídas es solo para presentación (see `references/sql-first.md`)
 4. **snake_case functions** — `get_items`, `upsert_item`, `delete_item`
 5. **Lazy ladder** — stop at the first rung that holds; no unrequested abstraction; sin comentarios en `src/`; el porqué va en la documentación del feature (see `references/simplicity-ladder.md`)
 6. **Explore cheap** — codegraph (or `rg -l`) before reading; never dump a file over 200 lines or anything from `node_modules/` into the context; keep the context under ~100k tokens (compaction at ~164k loses the plan)
@@ -227,6 +230,7 @@ Todo lo demás (upsert único, `$derived` para queries, `fields.as`, namespace i
 | React->Svelte doubts                          | `references/svelte5-not-react.md`      |
 | Tempted to add a layer/abstraction/dependency | `references/simplicity-ladder.md`      |
 | Need copy-paste templates                     | `references/feature-templates.md`      |
+| Agregados, indicadores, ranking, búsqueda, JSONB, índices, `EXPLAIN` | `references/sql-first.md` (+ skill `postgresql-optimization`) |
 | Prueba en navegador                           | `references/verification-checklist.md` |
 | Feature has 4+ screens                        | `references/complex-features.md`       |
 | URL-synced page state (filter/tab/month)      | `references/url-synced-state.md`       |
@@ -238,16 +242,16 @@ Todo lo demás (upsert único, `$derived` para queries, `fields.as`, namespace i
 | Svelte 5 runes                                | `svelte-runes` skill                   |
 | Auth & permissions                            | `../b6-pr-review/references/security-checklist.md` |
 
-> Los skills externos (`using-remote-functions`, `postgresql-table-design`, `svelte-runes`)
-> son del entorno del usuario: si no aparecen en la lista de skills disponibles, seguir con las references del plugin y decirlo en el reporte.
+> Los skills externos (`using-remote-functions`, `postgresql-table-design`, `postgresql-optimization`, `svelte-runes`)
+> son del entorno del usuario: si no aparecen en la lista de skills disponibles, seguir con las references del plugin y decirlo en el reporte. Si un skill externo contradice el contrato de arriba, gana el contrato.
 
 ## Complexity Guide
 
 | Size                               | Files | Approach                                                           |
 | ---------------------------------- | ----- | ------------------------------------------------------------------ |
-| Simple (1 entity, 1 screen)        | 3-4   | Implement directly                                                 |
-| Medium (2-3 entities, 2-3 screens) | 5-8   | Brief plan, implement screen by screen with verification           |
-| Complex (3+ entities, 4+ screens)  | 8-15  | Read `references/complex-features.md` FIRST, then screen by screen |
+| Simple (1 entity, 1 screen)        | 2     | Implement directly                                                 |
+| Medium (2-3 entities, 2-3 screens) | 3-6   | Brief plan, implement screen by screen with verification           |
+| Complex (3+ entities, 4+ screens)  | 6-12  | Read `references/complex-features.md` FIRST, then screen by screen |
 
 **Critical for medium/complex:** build by SCREEN not by LAYER. Each screen must pass its tests
 and work before starting the next. This prevents the "50 tasks complete, feature broken"

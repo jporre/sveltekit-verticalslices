@@ -13,6 +13,9 @@
 #   3. Ningún .js NUEVO bajo src/routes/ (siempre .ts).
 #   4. (WARNING) Archivos NUEVOS en $lib fuera de la tabla de excepciones del spec.
 #   5. (WARNING) +page.server.ts / +layout.server.ts / +page.ts NUEVOS (sin load() para datos).
+#   6. (WARNING) Archivo de types NUEVO en un feature (el tipo es el retorno de la query).
+#   7. (WARNING) Líneas agregadas a un *.remote.ts con .filter( / .reduce( / .sort(
+#      (SQL-first: references/sql-first.md).
 #
 # Exit codes estables:
 #   0  sin violaciones (puede haber WARNINGs)
@@ -64,6 +67,18 @@ while IFS=$'\t' read -r status path rest; do
       viol "*.remote.ts no puede vivir bajo src/lib/server/ (el cliente lo importa): $path" ;;
   esac
 
+  # --- Check 7 (WARNING): SQL-first, JavaScript que procesa filas en un remote ---
+  case "$path" in
+    src/*.remote.ts)
+      if [ -f "$path" ]; then
+        js="$({ git diff "$MB" -- "$path"; git ls-files --error-unmatch "$path" >/dev/null 2>&1 || sed 's/^/+ /' "$path"; } \
+          | grep -cE '^\+[^+].*\.(filter|reduce|sort)\(' || true)"
+        if [ "${js:-0}" -gt 0 ]; then
+          warn "${js} línea(s) nuevas con .filter/.reduce/.sort en un remote — filtrar, sumar y ordenar va en la consulta (sql-first.md): $path"
+        fi
+      fi ;;
+  esac
+
   # Solo los cambios que AGREGAN archivos disparan los checks de estructura.
   # (EDITAR un archivo existente = M/D => tolerancia legacy, no es violación.)
   [ "$status" = "A" ] || continue
@@ -77,6 +92,12 @@ while IFS=$'\t' read -r status path rest; do
   case "$base" in
     +page.server.ts|+layout.server.ts|+page.ts)
       warn "$base NUEVO — los datos llegan por remote functions, no por load(): $path" ;;
+  esac
+
+  # --- Check 6 (WARNING): el tipo de la pantalla es el retorno de la query ---
+  case "$path" in
+    src/routes/*/types.ts|src/routes/*-types.ts)
+      warn "archivo de types NUEVO — exportar el tipo desde data.remote.ts (un feature son dos archivos): $path" ;;
   esac
 
   # --- Check 1: nada nuevo bajo src/lib/features/ ---

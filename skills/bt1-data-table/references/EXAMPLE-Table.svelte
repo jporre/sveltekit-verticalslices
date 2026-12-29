@@ -92,7 +92,7 @@ import {createRawSnippet} from 'svelte'
 import {formatDate} from '$lib/utils/format-date'
 
 // ── GENERATE 1: the row type ───────────────────────────────────────────────
-// Import this from the feature's types.ts — it must match the remote function.
+// Import this type from './data.remote' — it must match the remote function.
 // `id` is required: it keys rows (getRowId) and identifies a dragged kanban card.
 interface OrderRow {
   id: string

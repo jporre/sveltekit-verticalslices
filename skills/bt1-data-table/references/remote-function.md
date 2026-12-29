@@ -11,7 +11,8 @@ moves, batch actions) are remote `command`s that refresh that same query.
 Always return this object — the page and table depend on every field:
 
 ```ts
-interface OrdersResult {
+// exported from data.remote.ts, next to the query — no separate types file
+export type OrdersResult = {
   rows: OrderRow[]   // the data, already mapped to the UI row type
   total: number      // total rows matching the filters, BEFORE the cap
   returned: number   // rows.length — rows actually sent
@@ -35,7 +36,6 @@ import { z } from 'zod'
 import { db } from '$lib/server/db'
 import { orders } from '$lib/server/db/schema'
 import { and, count, desc, eq, gte, lte, type SQL } from 'drizzle-orm'
-import type { OrdersResult, OrderRow } from './types'
 // import your project's auth + security helpers
 
 const CAP = 50_000
@@ -126,6 +126,10 @@ every keystroke is instant — no round-trip — and export covers the whole set
   this skill. (The project's CLAUDE.md notes the general rule: client filtering
   for small sets, server for "miles de registros o paginación real". This table
   is the deliberate middle ground — a bounded export/exploration tool.)
+- **Outside the table, SQL-first applies:** indicators, totals or charts that
+  the screen shows next to the table come computed from PostgreSQL in their own
+  `query` (`../../b2-build-feature/references/sql-first.md`), not from a
+  `reduce` over the table rows.
 
 ## Notes
 

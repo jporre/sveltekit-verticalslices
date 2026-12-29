@@ -80,7 +80,7 @@ git push origin HEAD --force-with-lease
 
 **Si el template NO existe en el repo**: usar estructura minima — `## Resumen`, `Closes #N` (omitir con `--plan`), `## Tipo de cambio`, `## Como se probo` — y anotarlo en el resumen final.
 
-**Línea `LOCAL_CI=...`**: si quien llama la entrega (en el body o en los argumentos), va en el body tal cual, en una línea propia. Es la evidencia de pruebas del PR. Nunca inventarla ni editarla.
+**Líneas `LOCAL_CI=...` y `BROWSER_CHECK=...`**: si quien llama las entrega (en el body o en los argumentos), van en el body tal cual, cada una en una línea propia. Son la evidencia de pruebas del PR. Nunca inventarlas ni editarlas.
 
 When filling out the template:
 

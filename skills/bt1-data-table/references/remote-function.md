@@ -34,8 +34,8 @@ commands use it to address the row. Never rely on the array index.
 ```ts
 import { query, command, requested } from '$app/server'
 import { z } from 'zod'
-import { db } from '$lib/server/db'
-import { orders } from '$lib/server/db/schema'
+import { db } from '#lib/server/db/index.ts'
+import { orders } from '#lib/server/db/schema.ts'
 import { and, desc, eq, gte, lte, type SQL } from 'drizzle-orm'
 // import your project's auth + security helpers
 
@@ -108,7 +108,7 @@ export const set_channel = command(
 )
 ```
 
-How the pieces fit (SvelteKit 2.70, verified):
+How the pieces fit:
 
 - Client: `set_channel(args).updates(q.withOverride(fn))` — applies `fn` to
   the query's current value immediately (optimistic) and tells the server which
@@ -118,8 +118,11 @@ How the pieces fit (SvelteKit 2.70, verified):
   Instances beyond `limit` are rejected with a 400 *and put in a failed state*,
   so pick a limit ≥ the number of `get_orders(...)` instances mounted on the
   page (one per distinct filter set; `10` is a safe ceiling).
-- **Without the server call, nothing refreshes**: the override is released when
-  the command resolves and the UI snaps back to the stale rows.
+- **Every requested instance must be handled on the server**: refreshed, set,
+  or explicitly ignored (`requested(get_orders, 10).ignoreAll()`, or `ignore()`
+  per entry when iterating `{ arg, query, ignore }`). An instance the command
+  does not handle fails on the client with "Requested update was not handled by
+  the remote function" (checked in the SvelteKit 3.1.1 client).
 
 Alternative when the command knows the exact args: `await get_orders(params).refresh()`
 on the server has the same effect for that one instance.

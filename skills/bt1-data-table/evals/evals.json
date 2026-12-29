@@ -5,12 +5,12 @@
       "id": 0,
       "name": "invoices-explicit-spec",
       "prompt": "In our SvelteKit app I need a data table for invoices. Each invoice has: issue date, invoice number, client name, amount, currency, and a paid boolean. The table should let me sort columns, filter by date range and by client, search across everything, hide/show columns, and export to Excel. Put it under a new `facturas` feature.",
-      "expected_output": "A `facturas` route folder: data.remote.ts (row + result types exported, query with total + cap + truncated), +page.svelte (fetch + boundary), FacturasTable.svelte (receives rows). Infra files copied into $lib/components/ui/data-table/. A route. Date column uses dateRange filter + explicit sortFn, client column faceted, paid column boolean filter + bool() cell, all cell values escaped. createTablePrefs + exportTableXlsx + meta.export used. Type-checks clean.",
+      "expected_output": "A `facturas` route folder: data.remote.ts (row + result types exported, query with total + cap + truncated), +page.svelte (fetch + boundary), FacturasTable.svelte (receives rows). Infra files copied into src/lib/components/ui/data-table/. A route. Date column uses dateRange filter + explicit sortFn, client column faceted, paid column boolean filter + bool() cell, all cell values escaped. createTablePrefs + exportTableXlsx + meta.export used. Type-checks clean.",
       "files": [],
       "assertions": [
         {
           "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under $lib/components/ui/data-table/"
+          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
         },
         {
           "id": "createTablePrefs_used",
@@ -59,7 +59,7 @@
       "assertions": [
         {
           "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under $lib/components/ui/data-table/"
+          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
         },
         {
           "id": "createTablePrefs_used",
@@ -108,7 +108,7 @@
       "assertions": [
         {
           "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under $lib/components/ui/data-table/"
+          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
         },
         {
           "id": "createTablePrefs_used",

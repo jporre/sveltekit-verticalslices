@@ -134,7 +134,7 @@ echo "Created dev.sh shim (port ${PORT})"
 # .DS_Store queda global a propósito (nunca es código).
 git -C "$WORKTREE_DIR" config extensions.worktreeConfig true
 git -C "$WORKTREE_DIR" config --worktree core.excludesFile "${WORKTREE_DIR}/.git-worktree-exclude"
-printf '%s\n' '/.b7/' '/dev.sh' '/*.log' '.DS_Store' '/dev-server.pid' '/.playwright-mcp/' '/.git-worktree-exclude' \
+printf '%s\n' '/.b7/' '/dev.sh' '/*.log' '.DS_Store' '/dev-server.pid' '/.playwright-mcp/' '/test-results/' '/.git-worktree-exclude' \
   > "${WORKTREE_DIR}/.git-worktree-exclude"
 echo "Seeded per-worktree git exclude (${WORKTREE_DIR}/.git-worktree-exclude)"
 

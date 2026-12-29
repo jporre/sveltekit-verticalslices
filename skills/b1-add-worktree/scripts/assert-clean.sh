@@ -40,6 +40,7 @@ is_artifact() {
     .DS_Store|*/.DS_Store)              return 0 ;;
     dev-server.pid|*/dev-server.pid)    return 0 ;;
     .playwright-mcp/*)                  return 0 ;;
+    test-results|test-results/*)        return 0 ;;
     .git-worktree-exclude)              return 0 ;;
     *.log) case "$1" in */*) return 1 ;; *) return 0 ;; esac ;;
     *.png) case "$1" in */*) return 1 ;; *) return 0 ;; esac ;;

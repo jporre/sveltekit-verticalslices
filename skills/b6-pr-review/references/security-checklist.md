@@ -2,21 +2,14 @@
 
 Las reglas canónicas viven inline en SKILL.md (Area 3: tabla por clasificación + lista "Para TODO el diff"). Este archivo trae los ejemplos de código y los detalles que la tabla no repite (formato de permisos, mapeo operación → permiso, apéndice).
 
-## 1. Archivos +page.server.ts y +layout.server.ts (funciones load)
+## 1. Archivos +page.server.ts y +layout.server.ts
 
-Ejemplo del check de `locals.user` (regla: tabla del Area 3):
+Un archivo NUEVO de este tipo es BLOCKER por sí mismo: los datos llegan por remote functions y el guard de página vive en `hooks.server.ts`. En un archivo antiguo que el PR edita, el `load` verifica la sesión antes de devolver datos:
 
 ```typescript
-// CORRECTO
-export async function load({locals}) {
-  if (!locals.user) error(401, {message: 'No autenticado', code: 'AUTH_REQUIRED'})
+export async function load({ locals }) {
+  if (!locals.user) error(401, 'No autenticado', { code: 'AUTH_REQUIRED' })
   // ...
-}
-
-// INCORRECTO — load que devuelve datos (slice-spec: los datos viven en remote functions, AP2)
-// y encima sin verificación de auth
-export async function load({params}) {
-  return {items: await getItems(params.country)}
 }
 ```
 
@@ -43,7 +36,7 @@ export const get_datos = query(async () => {
 })
 ```
 
-Además del guard: autorizar el recurso contra la sesión (`id`, `userId`, `tenantId` y campos ocultos del cliente son entrada no confiable; la restricción de acceso va en el `WHERE`), validar argumentos con schema y devolver solo los campos que usa la interfaz. Reglas completas y pruebas a ejecutar: secciones "Autenticación y autorización" y "Criterios de revisión" de `../../b2-build-feature/references/sveltekit-3-remote-functions.md`.
+Además del guard: autorizar el recurso contra la sesión (`id`, `userId`, `tenantId` y campos ocultos del cliente son entrada no confiable; la restricción de acceso va en el `WHERE`), validar argumentos con schema y devolver solo los campos que usa la interfaz. Reglas completas y pruebas a ejecutar: secciones "Autenticación y autorización" y "Criterios de revisión" de `../../b2-build-feature/references/remote-functions.md`.
 
 ### Formato de permisos
 
@@ -69,29 +62,31 @@ Ejemplos de auth vía `locals.user` o API key (regla: tabla del Area 3):
 ```typescript
 // Con sesión
 export async function GET({locals}) {
-  if (!locals.user) error(401, {message: 'No autenticado', code: 'AUTH_REQUIRED'})
+  if (!locals.user) error(401, 'No autenticado', { code: 'AUTH_REQUIRED' })
 }
 
 // Con API key
 export async function POST({request}) {
   const apiKey = request.headers.get('x-api-key')
-  if (apiKey !== env.API_KEY) error(401, {message: 'API key inválida', code: 'INVALID_API_KEY'})
+  if (apiKey !== env.API_KEY) error(401, 'API key inválida', { code: 'INVALID_API_KEY' })
 }
 ```
 
 ## 4. Errores estructurados
 
-Ejemplos del formato `{ message, code }` (regla: lista "Para TODO el diff"):
+Mensaje para el usuario y código estable (regla: lista "Para TODO el diff"):
 
 ```typescript
-error(401, {message: 'No autenticado', code: 'AUTH_REQUIRED'})
-error(403, {message: 'Sin permiso', code: 'FORBIDDEN'})
-error(404, {message: 'No encontrado', code: 'NOT_FOUND'})
+error(401, 'No autenticado', { code: 'AUTH_REQUIRED' })
+error(403, 'Sin permiso', { code: 'FORBIDDEN' })
+error(404, 'No encontrado', { code: 'NOT_FOUND' })
 ```
 
 ## 5. Datos sensibles
 
-- No loggear tokens, passwords, o API keys
+- No registrar tokens, passwords ni API keys, ni el cuerpo de una petición.
+- `handleError` devuelve un mensaje genérico y un `errorId`; nunca `error.message` ni el stack de un error inesperado (`../../b2-build-feature/references/regiones-y-telemetria.md`).
+- Secretos desde `$app/env/private`, nunca en el código ni en un archivo que el cliente importa.
 
 ## 6. Estado compartido en servidor
 
@@ -101,10 +96,11 @@ Ejemplo del data leak (regla: lista "Para TODO el diff"):
 // MAL: este array se comparte entre TODOS los requests de todos los usuarios
 let cache: Item[] = []
 
-export async function load() {
+export const get_items = query(async () => {
+  requireUser()
   if (cache.length === 0) cache = await fetchItems()
-  return {items: cache} // data leak entre usuarios
-}
+  return cache // filas de un usuario servidas a otro
+})
 ```
 
 Si necesitas caché, usar un mecanismo explícito y seguro.
@@ -117,12 +113,12 @@ Variante de `requirePermission` cuando la operación acepta cualquiera de varios
 function requireAnyPermission(...permisos: string[]) {
   const {locals} = getRequestEvent()
   if (!locals.user) {
-    error(401, {message: 'No autenticado', code: 'AUTH_REQUIRED'})
+    error(401, 'No autenticado', { code: 'AUTH_REQUIRED' })
   }
 
   const userPermisos = locals.permissions?.profilePermissions ?? []
   if (!permisos.some(p => userPermisos.some(up => up.permiso === p))) {
-    error(403, {message: `Requiere uno de: ${permisos.join(', ')}`, code: 'FORBIDDEN'})
+    error(403, `Requiere uno de: ${permisos.join(', ')}`, { code: 'FORBIDDEN' })
   }
   return locals.user
 }

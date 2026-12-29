@@ -55,7 +55,19 @@ echo "$DIFF"
 echo ""
 echo "=== PR_CHECKS ==="
 echo "HEAD_SHA=$(echo "$META" | jq -r '.headRefOid')"
+HEAD_OID="$(echo "$META" | jq -r '.headRefOid')"
 echo "$META" | jq -r '.body // ""' | grep -o 'LOCAL_CI=.*' | tail -1 | grep . || echo "(sin línea LOCAL_CI)"
+BC="$(echo "$META" | jq -r '.body // ""' | grep -o 'BROWSER_CHECK=.*' | tail -1 || true)"
+echo "${BC:-(sin línea BROWSER_CHECK)}"
+# Prueba en navegador: obligatoria cuando el PR toca una pantalla o sus remote functions.
+TOCA_UI=false
+if printf '%s\n' "$FILES" | grep -qE '^src/.*(\.svelte|\.remote\.ts)$'; then TOCA_UI=true; fi
+BC_SHA="$(printf '%s' "$BC" | sed -n 's/.* sha=\([0-9a-f]*\).*/\1/p')"
+BC_OK=false
+case "$BC" in
+  BROWSER_CHECK=pass*) if [ -n "$BC_SHA" ]; then case "$HEAD_OID" in "$BC_SHA"*) BC_OK=true ;; esac; fi ;;
+esac
+echo "TOCA_UI=$TOCA_UI BROWSER_OK=$BC_OK"
 
 echo ""
 echo "=== CLASSIFY_FILES ==="
@@ -82,10 +94,10 @@ done
 echo ""
 echo "=== FIX_REGRESSION_GATE ==="
 # Gate de regresión: un PR fix/* debe tocar un test. Si headRef es fix/* y ningún
-# archivo cambiado matchea \.(test|spec)\. -> FIX_WITHOUT_TEST=true. B6 Area 2 emite
+# archivo cambiado matchea \.(test|spec|e2e)\. -> FIX_WITHOUT_TEST=true. B6 Area 2 emite
 # WARNING pidiendo el test o una justificación explícita.
 HEAD_REF=$(echo "$META" | jq -r '.headRefName // ""')
-if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec)\.'; then
+if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec|e2e)\.'; then
   echo "FIX_WITHOUT_TEST=true"
 else
   echo "FIX_WITHOUT_TEST=false"
@@ -95,8 +107,11 @@ echo ""
 echo "=== GATE_FINDINGS ==="
 # Findings mecánicos ya formateados: b6 los copia tal cual al reporte.
 GF=0
-if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec)\.'; then
+if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | grep -qE '\.(test|spec|e2e)\.'; then
   echo "- **WARNING**: #$PR fix sin test de regresión — agregar un test que falle sin el fix, o justificar por qué no aplica"; GF=1
+fi
+if [ "$TOCA_UI" = true ] && [ "$BC_OK" = false ]; then
+  echo "- **BLOCKER**: #$PR toca pantallas o remote functions y no trae BROWSER_CHECK=pass de su último commit — correr scripts/browser-check.sh <worktree> --pr $PR"; GF=1
 fi
 [ "$GF" = 0 ] && echo "(ninguno)"
 

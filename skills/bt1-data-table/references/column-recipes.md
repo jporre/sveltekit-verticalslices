@@ -187,7 +187,7 @@ HTML — it is a real Svelte component rendered with `renderComponent`.
    ```
 
    `SelectCheckbox` is a ~10-line Svelte component (an `<input type="checkbox">`
-   with `aria-label`), one per project, in `$lib/components/ui/data-table/`.
+   with `aria-label`), one per project, in `src/lib/components/ui/data-table/`.
    v9 note: `row.getToggleSelectedHandler()` does Shift range selection by
    default; direct `row.toggleSelected()` calls don't.
 

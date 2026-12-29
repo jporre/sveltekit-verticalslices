@@ -75,10 +75,10 @@ Lee el output completo. El script entrega:
 - **PR_DIFF_STAT**: diffstat per-archivo (solo en modo `full`)
 - **PR_DIFF**: el diff completo
 - **PR_COMMITS**: historial de commits
-- **PR_CHECKS**: `HEAD_SHA=` del último commit y la línea `LOCAL_CI=...` del cuerpo del PR. Alimenta el punto 6 del Área 1.
+- **PR_CHECKS**: `HEAD_SHA=` del último commit, la línea `LOCAL_CI=...` y la línea `BROWSER_CHECK=...` del cuerpo del PR, y `TOCA_UI=... BROWSER_OK=...`. Alimenta el punto 6 del Área 1.
 - **CLASSIFY_FILES**: archivos clasificados por tipo (LOAD_SERVER, REMOTE_FUNCTION, API_ENDPOINT, SVELTE_COMPONENT, etc.)
-- **GATE_FINDINGS**: líneas `- **SEVERIDAD**:` ya formateadas de los gates mecánicos — se copian tal cual.
-- **FIX_REGRESSION_GATE**: `FIX_WITHOUT_TEST=true|false` — true cuando el PR es `fix/*` y el diff no toca ningún archivo `.(test|spec).` (gate de regresión; ver Área 2)
+- **GATE_FINDINGS**: líneas `- **SEVERIDAD**:` ya formateadas de los gates mecánicos (fix sin test; pantalla sin prueba de navegador en verde) — se copian tal cual.
+- **FIX_REGRESSION_GATE**: `FIX_WITHOUT_TEST=true|false` — true cuando el PR es `fix/*` y el diff no toca ningún archivo `.(test|spec|e2e).` (gate de regresión; ver Área 2)
 - **CHANGED_SYMBOLS**: símbolos exportados del diff (líneas `NEW:` / `MODIFIED:` / `REMOVED:`, best-effort). Alimenta el punto 6 del Área 2 y el paso 2 del Área 5.
 
 ## Paso 2: Leer CLAUDE.md del proyecto
@@ -122,7 +122,7 @@ modelo: sale de la regla `blockers>0 -> request-changes; warnings>0 -> approve-w
 **La descripción mala se arregla, no se reporta.** En un PR propio (autor de `PR_META` == `gh api user -q .login`): título que no describe el cambio, body vacío, placeholder, incompleto o desactualizado respecto del diff, o referencia a la tarea faltante (`KEY-N` al inicio del título, o `Closes #N` si la entrada fue un issue de GitHub) con tarea identificable (branch, commits) → reescribirlo ahora con lo ya leído del diff y anotar `OK: descripción reescrita` en el reporte:
 
 ```bash
-gh pr edit <N> --title "<título>" --body-file <archivo>   # estructura: .github/pull_request_template.md, o la mínima — Resumen, Tarea, Tipo de cambio, Cómo se probó (línea LOCAL_CI)
+gh pr edit <N> --title "<título>" --body-file <archivo>   # estructura: .github/pull_request_template.md, o la mínima — Resumen, Tarea, Tipo de cambio, Cómo se probó (líneas LOCAL_CI y BROWSER_CHECK)
 ```
 
 Finding solo lo que reescribir no arregla (scope mezclado, verificación en fail). En un PR ajeno no se edita: van los findings de abajo.
@@ -134,7 +134,8 @@ Evalúa el PR como documento, no el código:
 3. **Referencia a la tarea**: ¿El título empieza con `KEY-N`, o el body menciona el issue (`#N`)?
 4. **Scope**: ¿El PR tiene un scope razonable? (no mezcla múltiples features o fixes inconexos)
 5. **Commits**: ¿Los mensajes de commit son informativos? ¿Cada commit es atómico?
-6. **Verificación** (sección `PR_CHECKS`): sin línea `LOCAL_CI=pass`, con `LOCAL_CI=fail`, o con `sha=` distinto de `HEAD_SHA`, es BLOCKER. El revisor no corre tests ni build.
+6. **Verificación** (sección `PR_CHECKS`): sin línea `LOCAL_CI=pass`, con `LOCAL_CI=fail`, o con `sha=` distinto de `HEAD_SHA`, es BLOCKER. Un PR con `TOCA_UI=true` y `BROWSER_OK=false` es BLOCKER: ese finding ya viene en `GATE_FINDINGS`, no lo dupliques. El revisor no corre tests, build ni navegador.
+7. **La prueba de navegador prueba algo** (solo con `TOCA_UI=true`): el `.e2e.ts` del diff llama `pantallaSana(page)` después de cargar y ejercita cada operación que el PR agrega o cambia. Una prueba que solo abre la página es WARNING.
 
 En un PR ajeno, body vacío o placeholder es BLOCKER.
 
@@ -147,8 +148,7 @@ Lee los archivos cambiados con atención. Para archivos `.svelte` y `.ts` releva
 > **Modo `light`:** revisar solo los hunks del diff; NO leer los archivos completos.
 
 **Paso mecánico primero (antes del juicio LLM):** correr `check-slice.sh` sobre la rama del PR.
-Valida la conformidad estructural del slice-spec que no requiere criterio (feature nuevo
-bajo `src/lib/features/`, `*.remote.ts` bajo `src/lib/`, archivo `.js` nuevo):
+Valida lo que no requiere criterio: estructura del slice-spec (feature nuevo bajo `src/lib/features/`, `*.remote.ts` bajo `src/lib/`, archivo `.js` nuevo, `+page.server.ts` nuevo) y sintaxis vieja en las líneas agregadas (`load`, form actions, `use:enhance`, `$app/stores`, `on:click`, `export let`, `<slot>`, `{@const}`):
 
 ```bash
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
@@ -156,7 +156,7 @@ bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" "$(gh pr view
 # → SLICE_CHECK ok | SLICE_CHECK violations=<n>
 ```
 
-Cada `VIOLATION` es un finding de arquitectura (BLOCKER/WARNING según el punto 2 de abajo). Cada `WARNING` del script se confirma leyendo la línea; si es real, es finding WARNING.
+Cada `VIOLATION` es un finding BLOCKER: cópialo con su archivo. Cada `WARNING` del script se confirma leyendo la línea; si es real, es finding WARNING.
 El juicio LLM cubre lo que el script no ve (duplicación, indirección, código muerto).
 
 **Gate mecánico (fix sin test):** copiar las líneas de `GATE_FINDINGS` del contexto TAL CUAL al reporte (`(ninguno)` = sin findings). No re-derivarlas.
@@ -165,17 +165,18 @@ Evalúa:
 
 1. **Simplicidad (lente de la escalera perezosa)**: ¿El código es directo o hay sobre-ingeniería? Lente — ¿pasaron de largo un peldaño que aguantaba? (¿una abstracción nueva donde la stdlib/SvelteKit/una dep ya instalada bastaba? ¿un service layer para CRUD simple? ¿una dependencia nueva para lo que son unas líneas?). Banderas concretas:
    - **Indirección innecesaria** (el antipatrón que más molesta): `query → función → abstracción Drizzle → otra función → query`. La remote function debe hacer la query Drizzle directo; cada salto intermedio sin lógica real es WARNING.
-   - **SQL-first**: PostgreSQL procesa, la página lee con `$derived(await get_x({ ...filtros }))`. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` (conjunto con tope explorado en el navegador).
+   - **SQL-first**: PostgreSQL procesa, la página lee con `{const x = $derived(await get_x({ ...filtros }))}` dentro de una región. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` (conjunto con tope explorado en el navegador).
    - **Abstracción de una sola implementación**: interfaz/factory/wrapper con un solo uso → WARNING (borrarlo simplifica).
    - **Helpers que envuelven una llamada**: una función que solo reenvía a otra → inline.
    - **Prosa de más**: comentarios que explican el QUÉ (el código ya lo dice), docstrings de párrafos, comentarios que referencian el task/PR. SUGGESTION para borrarlos. Un atajo deliberado se anota en la documentación del feature, no en el código.
-2. **Arquitectura colocada por feature**: ¿Los archivos están en la estructura correcta? Spec canónica (dos archivos por feature, tabla de excepciones `$lib`, tolerancia legacy, checklist): `../b2-build-feature/references/slice-spec.md`.
+2. **Arquitectura colocada por feature**: ¿Los archivos están en la estructura correcta? Spec canónica (dos archivos por feature, tabla de excepciones de `src/lib`, tolerancia legacy, checklist): `../b2-build-feature/references/slice-spec.md`.
    - Todo el feature vive en su carpeta de ruta `src/routes/<feature>/`. Un feature son dos archivos: `+page.svelte` y `data.remote.ts`. Cada archivo adicional corresponde a una fila de la tabla de «Estructura» del spec; un archivo de types o un wrapper sin esa razón es WARNING
    - `+page.svelte` ES la pantalla; componentes del feature en `<Componente>.svelte` (PascalCase), nunca en `src/lib/features/`
    - Remote functions dentro de la carpeta del feature, con el layout que declara el CLAUDE.md del repo (plano o con `server/`). Ningún `*.remote.ts` bajo `src/lib/`.
-   - Server-only code en `.server.ts` colocados; solo lo que usan 3+ features vive en `$lib` (excepciones taxativas del spec: shadcn, css, db, auth). Con dos consumidores, el segundo importa desde la carpeta del primero
+   - Server-only code en `.server.ts` colocados; solo lo que usan 3+ features vive en `src/lib` (excepciones taxativas del spec: shadcn, `Region.svelte`, css, db, auth). Con dos consumidores, el segundo importa desde la carpeta del primero
    - **Tolerancia legacy**: editar un feature existente bajo `src/lib/features/` siguiendo su patrón interno NO es finding; crear un feature NUEVO ahí es BLOCKER.
-   - `+page.server.ts`, `+layout.server.ts` o `+page.ts` NUEVO → WARNING (los datos llegan por remote functions; el guard de página vive en `hooks.server.ts`); con `load()` que devuelve datos es AP2
+   - `+page.server.ts` o `+layout.server.ts` NUEVO, `load()` o form actions agregados → BLOCKER (los datos llegan por `query`, las escrituras por `form`/`command`; el guard de página vive en `hooks.server.ts`). Un `+page.ts` nuevo solo con opciones de página (`prerender`, `ssr`) no es finding
+   - **Presentación y datos separados**: `+page.svelte` sin `fetch`, SQL ni reglas de negocio; `data.remote.ts` sin nada de presentación. Lógica de negocio en el componente es WARNING
    - `README.md` del feature no es obligatorio: solo cuando hay un porqué que el código no explica
 3. **Convenciones**:
    - shadcn-svelte con namespace imports (`import * as Card from ...`)
@@ -199,42 +200,49 @@ La tabla y la lista inline de esta área son la fuente canónica de las reglas; 
 
 | Clasificación | Verificación requerida | Si falta |
 | --- | --- | --- |
-| LOAD_SERVER / LAYOUT_SERVER (`+page.server.ts`, `+layout.server.ts`) | check de `locals.user` antes de devolver datos protegidos (excepción: páginas explícitamente públicas) | BLOCKER |
+| LOAD_SERVER / LAYOUT_SERVER (`+page.server.ts`, `+layout.server.ts`) | archivo NUEVO: no debe existir (Área 2). Archivo antiguo editado: check de `locals.user` antes de devolver datos protegidos | BLOCKER |
 | REMOTE_FUNCTION (`*.remote.ts`) | cada `query`/`form`/`command` llama `requireUser()` o `requirePermission('verbo:sustantivo')` como primera operación (formato `verbo:sustantivo`, sin roles hardcodeados) | BLOCKER |
 | API_ENDPOINT (`+server.ts`) | `locals.user` o API key | BLOCKER |
 
-En REMOTE_FUNCTION el guard no basta: un `id`/`userId`/`tenantId` del cliente usado sin restringir la consulta a la sesión es BLOCKER. Reglas de autorización de remote functions: `../b2-build-feature/references/sveltekit-3-remote-functions.md` (sección "Autenticación y autorización").
+En REMOTE_FUNCTION el guard no basta: un `id`/`userId`/`tenantId` del cliente usado sin restringir la consulta a la sesión es BLOCKER. Todo argumento se valida con schema (`'unchecked'` es BLOCKER). Reglas de autorización de remote functions: `../b2-build-feature/references/remote-functions.md` (sección «Autenticación y autorización»).
 
-**Para TODO el diff**: sin secrets/API keys/passwords hardcodeados (usar `$env/static/private` o `$env/dynamic/private`); errores con formato estructurado `{ message, code }` (no `throw new Error()` donde debería ser `error(status, { message, code })`); sin variables mutables a nivel de módulo en `.server.ts` (data leak entre usuarios).
+**Para TODO el diff**: sin secrets/API keys/passwords hardcodeados (usar `$app/env/private`); errores con `error(status, 'mensaje', { code })` (no `throw new Error()` para un error que el usuario debe ver); `handleError` no devuelve `error.message` ni el stack al cliente; sin variables mutables a nivel de módulo en `.server.ts` (data leak entre usuarios).
 
 ---
 
-### Área 4: Anti-patrones SvelteKit (React-isms)
+### Área 4: Anti-patrones SvelteKit
 
-La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatterns.md` trae ejemplos de código de cada patrón (misma numeración). Busca estos patrones en el diff:
+La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatterns.md` trae el reemplazo de cada patrón (misma numeración). `check-slice.sh` ya reportó los mecánicos (1, 2 y parte de 5, 6 y 15): copia sus líneas, no los busques de nuevo. El script no ve `writable`, `use:accion` ni `class:x`: esos y el resto se buscan en el diff:
 
 > **Modo `light`:** usar solo la lista inline de esta área; NO leer `references/sveltekit-antipatterns.md`.
 
+**Datos y formularios** (BLOCKER):
+
+1. `load()`, `+page.server.ts` o `+layout.server.ts` nuevos
+2. Form actions (`export const actions`), `use:enhance`, `$app/forms`, `<form method="POST" action="?/...">`
+3. `onMount` o `$effect` que trae datos; `fetch` a un endpoint propio; `+server.ts` nuevo para consumo interno
+4. `form` o `command` que no refresca en el servidor las queries que afecta, o el componente que llama `.refresh()` después de escribir (dos viajes)
+
 **En archivos SVELTE_COMPONENT** (`.svelte`):
 
-1. `goto()` para navegación simple (debería ser `href`)
-2. `onMount` + `fetch` o `load()` con datos (debería ser remote function)
-3. `$effect` para computar valores (debería ser `$derived`)
-4. Spread para actualizar estado (`{...obj, key: val}` en vez de mutación directa)
-5. `<slot />` o `<slot name="...">` (Svelte 4, debería ser snippets)
-6. `on:click` / `on:change` (Svelte 4, debería ser `onclick` / `onchange`)
-7. Named imports de shadcn (`import { Card }` en vez de `import * as Card`)
-8. `Select.Value` (no existe)
-9. Lucide imports incorrectos (`import { Plus } from 'lucide-svelte'`)
-   9b. UI nativa: `confirm()`/`alert()`, spinner o texto de carga en vez de `Skeleton`, colores crudos (`text-red-500`, hex) en vez de tokens semánticos (`text-destructive`, `text-muted-foreground`) — ver `b2-build-feature/references/shadcn-ui.md`
+5. Svelte 4: `on:click`, `export let`, `$:`, `<slot>`, `createEventDispatcher`, `<svelte:component>`, stores (`$app/stores`, `writable`)
+6. Sintaxis reemplazada: `{@const}` (ahora `{const x = $derived(...)}`), `use:accion` (ahora `{@attach}`), `class:x` (ahora arreglo en `class`), `{#await}` para datos remotos, `pushState`/`replaceState`/`invalidateAll`
+7. `await` de datos fuera de una región: en el `<script>` de la página, o en el markup sin `<Region>` ni `<svelte:boundary>` con `failed`. Un error bota la pantalla completa
+8. `form.submit()` sin `try/catch`, o `command` sin `.catch(...)`: el error reemplaza la pantalla o se pierde
+9. Registro cargado en un formulario con `fields.set(...)` (ahora `.for(id)` y `.as(tipo, valor)`); `name` escrito a mano en un control de un form remoto; botón de envío con `disabled={!esValido}`
+10. `$effect` para computar valores o copiar estado (debería ser `$derived`); spread para actualizar estado (`{...obj, key: val}` en vez de mutar el `$state`)
+11. `goto()` para navegación simple (debería ser `href`); filtro, pestaña o página sincronizados con la URL (`page.url.searchParams`, `goto('?x=…')`): deberían ser `$state`
+12. shadcn y Lucide: named import de un componente con partes (`import { Card }`), `Select.Value`, `import { Plus } from 'lucide-svelte'`
+13. UI nativa: `confirm()`/`alert()`, spinner o texto de carga en vez de la región con `Skeleton`, colores crudos (`text-red-500`, hex) en vez de tokens semánticos — ver `b2-build-feature/references/shadcn-ui.md`
 
-**En archivos REMOTE_FUNCTION** (`.remote.ts`): 10. Archivo bajo `src/lib/` (prohibido) 11. `form` o `command` que no refresca en el servidor las queries que afecta
+**En archivos REMOTE_FUNCTION y TYPESCRIPT**:
 
-**En archivos TYPESCRIPT** (`.ts`): 12. `try/catch` envolviendo `error()` o `redirect()` de SvelteKit 13. Errores sin estructura (`error(400, 'string')` en vez de `error(400, { message, code })`)
+14. `*.remote.ts` bajo `src/lib/`; nombre que no identifica la operación en la telemetría (`get_data`, `load_all`): debe ser `verbo_sustantivo` único
+15. `$lib/...` (ahora `#lib/...` con extensión), `$env/*` y `$app/environment` (ahora `$app/env`), `json()` (ahora `Response.json`)
+16. `try/catch` envolviendo `error()` o `redirect()`; `error(400, { message, code })` (ahora `error(400, 'mensaje', { code })`)
+17. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta (excepción: la tabla de `bt1-data-table`)
 
-**En archivos SVELTE_COMPONENT y REMOTE_FUNCTION**: 14. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta (excepción: la tabla de `bt1-data-table`)
-
-Cada anti-patrón encontrado es al menos WARNING (BLOCKER si causa bugs).
+Los patrones 5 a 17 son al menos WARNING (BLOCKER si causan un bug o si `check-slice.sh` los marcó `VIOLATION`).
 
 ---
 
@@ -385,5 +393,5 @@ NEXT Skill b-pipeline:b9-close "<PR>"      (solo sin --auto y con blockers=0)
 
 ## Notas
 
-- Si el diff es muy largo (>3000 líneas), enfoca la revisión en archivos de alto riesgo: remote functions, server loads, endpoints, y componentes principales. Menciona que archivos fueron revisados superficialmente.
+- Si el diff es muy largo (>3000 líneas), enfoca la revisión en archivos de alto riesgo: remote functions, endpoints y componentes principales. Menciona que archivos fueron revisados superficialmente.
 - Si encuentras un patrón que no está en las referencias pero es claramente problemático, repórtalo igual con una explicación.

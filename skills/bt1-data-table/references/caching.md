@@ -35,7 +35,7 @@ don't combine the cache with kanban.
 
 ```svelte
 <script lang="ts">
-import { idbGet, idbSet } from '$lib/utils/idb-cache'
+import { idbGet, idbSet } from '#lib/utils/idb-cache.ts'
 // ...other imports
 
 const CACHE_TTL = 60 * 60 * 1000 // 1 hour — tune to how stale is acceptable

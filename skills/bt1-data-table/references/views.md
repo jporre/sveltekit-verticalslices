@@ -130,8 +130,8 @@ async function moveOrder(row: OrderRow, lane: string) {
   The override moves the card immediately; when the command resolves, the
   refreshed query replaces it. **The command must opt in on the server** with
   `await requested(get_orders, 10).refreshAll()` — see
-  `remote-function.md`. Without it SvelteKit just releases the override and
-  the card snaps back (verified on SvelteKit 2.70).
+  `remote-function.md`. Without it the query goes into an error state:
+  SvelteKit requires the server to handle every update the client requests.
 
 - The row type needs an `id` (used by `getRowId` and by the command). Don't
   key cards by array index.

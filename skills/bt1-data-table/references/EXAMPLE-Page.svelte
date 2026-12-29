@@ -52,7 +52,7 @@ const datos = $derived(q.current ?? EMPTY)
 // the command runs on the server and, because it calls
 // `requested(get_orders, N).refreshAll()`, ships the refreshed rows back in the
 // same response (single-flight mutation). Without that server-side call the
-// override is simply released and the card snaps back.
+// query fails: "Requested update was not handled by the remote function".
 async function moveOrder(row: OrderRow, lane: string) {
   const channel = lane as 'web' | 'phone' | 'store'
   await set_channel({id: row.id, channel}).updates(q.withOverride(d => ({...d, rows: d.rows.map(r => (r.id === row.id ? {...r, channel} : r))})))

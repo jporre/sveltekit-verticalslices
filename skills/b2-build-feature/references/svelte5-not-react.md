@@ -357,7 +357,6 @@ function startEdit(item) {
 
 function cancelEdit() {
   editingId = null
-  // The form resets automatically on next submission
 }
 </script>
 
@@ -381,25 +380,27 @@ function cancelEdit() {
   <input {...upsert_item.fields.price.as('number')} placeholder="Price" />
   <button type="submit">{editingId ? 'Update' : 'Create'}</button>
   {#if editingId}
-    <button type="button" onclick={cancelEdit}>Cancel</button>
+    <!-- type="reset" clears the values that startEdit loaded with fields.set -->
+    <button type="reset" onclick={cancelEdit}>Cancel</button>
   {/if}
 </form>
 ```
 
 ### Complex interactive form (when enhance pattern is too restrictive)
 
-For forms with conditional fields, dynamic sections, or multi-step flows:
+For forms with conditional fields, dynamic sections, or multi-step flows. Here `save_item` is a
+`command`, not a `form`: a `form` object cannot be called as a function.
 
 ```svelte
 <script>
-import {upsert_item} from './data.remote'
+import {save_item} from './data.remote'
 
 let name = $state('')
 let type = $state('simple')
 let config = $state({})
 
 async function handleSubmit() {
-  await upsert_item({name, type, config})
+  await save_item({name, type, config})
   toast.success('Saved')
 }
 </script>

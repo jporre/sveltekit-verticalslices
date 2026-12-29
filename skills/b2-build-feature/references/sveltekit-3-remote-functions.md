@@ -2,7 +2,7 @@
 schema_version: 1
 document_type: "agent-instructions"
 title: "SvelteKit 3 con remote functions"
-updated_at: "2026-11-17"
+updated_at: "2026-12-29"
 language: "es"
 ---
 
@@ -94,12 +94,13 @@ Fuentes: [deduplicación](https://svelte.dev/docs/kit/remote-functions#query-Ded
 - La caché de `query` se identifica por argumentos serializados. En servidor se limita a la petición. En cliente, consumidores con los mismos argumentos comparten instancia mientras esté en uso. No equivale a una caché persistente ni a sincronización entre usuarios.
 - Pasar todas las dependencias de navegación como argumentos. Si cambia filtro o slug, derivar la nueva query de esos valores. Evitar capturar el valor inicial en un `const` que queda obsoleto al navegar.
 - Objetos, `Map` y `Set` usados como argumentos de `query` y `prerender` se ordenan para calcular clave de caché. Si el orden cambia el significado, usar un array.
-- Aprovechar deduplicación antes de agregar stores o una segunda biblioteca de caché. No copiar resultados a `$state` si basta con leer la query.
+- Aprovechar deduplicación antes de agregar stores o una segunda biblioteca de caché. No copiar resultados a `$state` si basta con leer la query. Una query se puede esperar con `await` en cualquier contexto (componente, event handler, callback asíncrono) y comparte instancia con los demás consumidores: un handler que hace `await getItems()` no produce otra petición.
 - Usar `query.batch` para listas con consultas por fila. El callback recibe entradas agrupadas y devuelve una función que resuelve cada entrada. Una consulta por entrada dentro del batch conserva el problema N+1. Mantener autorización para cada recurso.
 - Lanzar operaciones independientes antes de esperarlas. Medir solicitudes y consultas SQL. Dos `$derived(await ...)` consecutivos pueden producir un waterfall en su primera ejecución, aunque sus actualizaciones posteriores sean independientes.
 - Después de una mutación, actualizar queries afectadas desde el callback servidor mediante `.refresh()` o `.set(resultadoValidado)`. Kit incorpora actualizaciones en la misma respuesta. Hacerlo después de confirmar la transacción.
 - `form` refresca todo por defecto. `command` no refresca automáticamente. Al llamar `.refresh()`, `.set()` o `.reconnect()` dentro de un `form`, se reemplaza el refresco global. Incluir todas las listas, detalles y contadores afectados.
-- Refrescar la instancia con argumentos exactos. Actualizar `getItems()` no actualiza `getItems({ filter: 'active' })`. Si el servidor no conoce los argumentos (filtros de la pantalla), el cliente pide `.updates(getItems)` y el servidor responde con `requested(getItems, N).refreshAll()`.
+- Refrescar la instancia con argumentos exactos. Actualizar `getItems()` no actualiza `getItems({ filter: 'active' })`. Si el servidor no conoce los argumentos (filtros de la pantalla), el cliente pide las instancias: `miCommand(args).updates(getItems)` en un `command`, `form.submit().updates(getItems)` dentro de `.enhance` en un `form`. `.updates` acepta la función (todas sus instancias activas), una instancia `getItems(args)` o una instancia con `.withOverride(...)`. El servidor responde con `await requested(getItems, N).refreshAll()`.
+- Toda instancia pedida con `.updates` debe quedar atendida en el servidor: `refresh()`, `set(...)`, `reconnect()` en una live query, o `ignore()`. Una instancia sin atender queda en estado de error en el cliente, igual que las que superan el límite `N`. Para decidir por instancia, recorrer `for (const { arg, query, ignore } of requested(getItems, N))`: `arg` es el argumento ya validado y `query` está ligada a la clave de caché del cliente. `ignoreAll()` descarta todas las que caben en el límite. `N` es obligatorio porque la lista la controla el cliente: elegir el peor caso real de la pantalla, no `Infinity`.
 - Usar `.withOverride(...)` para actualización optimista cuando mejore interacción y exista recuperación ante fallo. El servidor sigue decidiendo resultado y permisos. Deshabilitar botones no evita duplicados externos, usar transacción o idempotencia cuando el negocio lo requiera.
 - Reservar `refreshAll()` para cambios globales, por ejemplo sesión. En v3 reemplaza `invalidateAll()` y conserva `page.state`.
 - Compartir pool de base de datos es válido. Compartir usuario actual, sesión, permisos o resultados privados en variables de módulo causa fugas entre peticiones. Usar `locals` o contexto por componente.
@@ -111,12 +112,16 @@ Fuente: [form](https://svelte.dev/docs/kit/remote-functions#form).
 - Usar `<form {...miFormulario}>` y atributos generados con `miFormulario.fields.campo.as('text')`. En v3, un campo con `name` escrito manualmente provoca rechazo de la entrega.
 - Usar API `.enhance(...)` de la instancia remota. No mezclarla con `use:enhance` de `$app/forms`, destinado a form actions tradicionales.
 - En `.enhance`, invocar `form.submit()` y tratar su resultado booleano. Restablecer con `form.element.reset()` solo tras éxito cuando corresponda. El formulario personalizado no se limpia automáticamente.
-- Usar `.for(idEstable)` cuando se repite un formulario por fila. Así cada instancia conserva sus valores, errores y estado pendiente.
+- Usar `.for(idEstable)` cuando se repite un formulario por fila. Así cada instancia conserva sus valores, errores y estado pendiente. Para que cada instancia muestre los datos de su fila, pasar el valor como segundo argumento: `fila.fields.descripcion.as('text', item.descripcion)`.
+- `.as(tipo, valor)` fija el valor que se pinta y el valor al que vuelve el control con `reset`. Es obligatorio en `radio`, `submit` y `hidden`, y en un `checkbox` que es una opción de un campo array. En `radio` y en ese `checkbox` el segundo argumento identifica la opción, y el estado marcado va en un tercero: `.as('radio', opcion, actual === opcion)`, `.as('checkbox', tag, tags.includes(tag))`. `file` no se puede poblar así.
+- `fields.campo.value()` no refleja el valor pasado a `.as(tipo, valor)` hasta que el usuario edita o envía. Para cargar valores en el estado del formulario desde código, usar `fields.set({...})` o `fields.campo.set(valor)`; un botón `type="reset"` los descarta.
+- Varios botones de envío en un formulario: agregar un campo al esquema, por ejemplo `accion: z.enum(['guardar', 'publicar'])`, y enlazar cada botón con `{...f.fields.accion.as('submit', 'guardar')}`. El handler lee `accion`.
 - Prefijar campos sensibles con `_`, por ejemplo `_password`, para impedir que Kit los repueble en respuestas de validación sin JavaScript. Esto no los cifra ni sustituye HTTPS. Excluirlos también de resultados y logs.
-- Los checkboxes sin marcar no envían valor. Esquema debe normalizar a `false`; selecciones múltiples vacías deben normalizarse según contrato, por ejemplo `[]`.
-- Usar `invalid(...)` de `@sveltejs/kit` para errores de validación de negocio asociados a campos. La validación cliente mejora interacción, el servidor siempre vuelve a validar.
-- Para validación cliente, usar `.preflight(esquema)` y mostrar `fields.campo.issues()` o `fields.allIssues()`. Ambos pueden devolver `undefined`. `.validate()` permite validar antes de enviar y `includeUntouched` controla campos todavía no editados.
+- Los checkboxes sin marcar no envían valor. El esquema debe dar el valor por defecto, no solo marcar el campo como opcional: `z.boolean().default(false)`. Selecciones múltiples vacías llegan como `undefined`: normalizar según contrato, por ejemplo `z.array(...).default([])`. Un checkbox que debe estar marcado (aceptar términos) usa `z.literal(true)`.
+- Usar `invalid(...)` de `@sveltejs/kit` para errores de validación de negocio que solo se conocen al ejecutar la operación. Lanza igual que `error` y `redirect`. El handler recibe un segundo parámetro para crear el issue de un campo con tipos: `async (data, issue) => { ... invalid(issue.cantidad('Sin stock')) }`. Un string suelto es un error del formulario completo y solo aparece en `fields.allIssues()`. La validación cliente mejora interacción, el servidor siempre vuelve a validar.
+- Para validación cliente, usar `.preflight(esquema)` y mostrar `fields.campo.issues()` o `fields.allIssues()`. Ambos devuelven `undefined` cuando no hay errores o todavía no se validó: `{#each}` lo acepta, `.issues().length` lanza. `.as(...)` ya entrega `aria-invalid`. `.validate()` valida antes de enviar, por ejemplo en `oninput` u `onchange`, e ignora los controles que el usuario todavía no tocó; `.validate({ all: true })` los incluye.
 - En archivos, usar `multipart/form-data` y validar tamaño, tipo permitido y contenido en servidor. Acotar tamaño total de petición en infraestructura y adaptador.
+- El retorno del handler queda en `miFormulario.result` y es efímero: se pierde al reenviar, navegar o recargar. Un error no controlado durante el envío renderiza el `+error.svelte` más cercano.
 - Probar éxito, errores y redirect con JavaScript deshabilitado. Un `command` no ofrece esa degradación.
 
 ## SSR, reactividad y estados de espera
@@ -158,7 +163,7 @@ Fuentes: [rendimiento](https://svelte.dev/docs/kit/performance), [enlaces](https
 - Usar enlaces nativos y `resolve` para rutas con base o parámetros. Usar `asset` para archivos estáticos. V3 elimina `base`, `assets` y `resolveRoute` de `$app/paths`.
 - Precargar según intención real. `preload-data` no garantiza ejecutar queries del componente. Verificar comportamiento con remote functions y configuración de `forkPreloads`, experimental, antes de atribuirle mejora. Usar precarga de código cuando baste. Desactivar atributos con `"false"`, no `"off"` en v3.
 - En `query.live`, SSR consume primer valor y cierra iterador; cliente comparte conexión mientras exista uso activo. Implementar limpieza de suscripciones al cerrarse y validar capacidad del adaptador y proxy para mantener streams.
-- `query.live` usa `.reconnect()`, no `.refresh()`. No tratarlo como registro durable de eventos, porque consumidores lentos pueden recibir solo último valor pendiente. Para permisos revocables, comprobar cómo se corta o reautoriza una conexión ya abierta.
+- `query.live` usa `.reconnect()`, no `.refresh()`. No tratarlo como registro durable de eventos, porque consumidores lentos pueden recibir solo último valor pendiente. Para permisos revocables, comprobar cómo se corta o reautoriza una conexión ya abierta. La instancia expone `connected`; Kit reconecta solo con espera exponencial y al volver la red. Para consumir el stream desde código, `for await (const valor of getX())` comparte la misma conexión y entrega primero el último valor recibido.
 - Tras despliegue, contemplar cliente antiguo con esquema remoto anterior. V3 actualiza `updated.current` también con llamadas remotas y otros eventos. Ofrecer recarga que preserve trabajo pendiente.
 
 ## Criterios de revisión

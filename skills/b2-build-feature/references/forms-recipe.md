@@ -89,7 +89,6 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
         <Input
           {...upsert_item.fields.nombre.as('text')}
           id="nombre"
-          aria-invalid={upsert_item.fields.nombre.issues().length > 0}
         />
         {#each upsert_item.fields.nombre.issues() as issue}
           <p class="text-destructive text-sm">{issue.message}</p>
@@ -110,6 +109,10 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
 **Native fields** (`Input`, `Textarea`) forward the spread — always prefer them. Use `.as()`:
 `text | email | password | url | tel | number | date | datetime-local | time`. Full list: <https://svelte.dev/docs/kit/remote-functions#form>.
 
+`.as()` already returns `aria-invalid`; do not set it by hand on a native field.
+`issues()` returns `undefined` while the field is valid or not yet validated: `{#each}`
+accepts that, but `.issues().length` throws. For a boolean use `!!fields.x.issues()`.
+
 ---
 
 ## 2. Select (shadcn) — bind + hidden input
@@ -125,7 +128,7 @@ input the form actually submits. Errors come from `fields.categoria.issues()`.
     { value: 'a', label: 'Categoría A' },
     { value: 'b', label: 'Categoría B' },
   ]
-  const invalid = $derived(upsert_item.fields.categoria.issues().length > 0)
+  const invalid = $derived(!!upsert_item.fields.categoria.issues())
 </script>
 
 <div class="grid gap-2">
@@ -176,8 +179,9 @@ when checked, `''` when not — `Boolean('true') === true`, `Boolean('') === fal
 ```
 
 > For a single boolean without the shadcn styling, prefer a native
-> `<input {...fields.activo.as('checkbox')}>` with a plain `z.boolean()` schema — SvelteKit
-> does real boolean coercion for `type=checkbox` and no bridge is needed.
+> `<input {...fields.activo.as('checkbox')}>` with a `z.boolean().default(false)` schema — SvelteKit
+> does real boolean coercion for `type=checkbox` and no bridge is needed. The default is
+> required: an unchecked checkbox sends no value, and a plain `z.boolean()` rejects the submit.
 
 ---
 
@@ -189,7 +193,7 @@ when checked, `''` when not — `Boolean('true') === true`, `Boolean('') === fal
 <script lang="ts">
   import * as RadioGroup from '$lib/components/ui/radio-group'
   let plan = $state<'free' | 'pro'>('free')
-  const invalid = $derived(upsert_item.fields.plan.issues().length > 0)
+  const invalid = $derived(!!upsert_item.fields.plan.issues())
 </script>
 
 <div class="grid gap-2" aria-invalid={invalid}>
@@ -228,7 +232,7 @@ format to `YYYY-MM-DD` for the hidden input the schema expects.
 
   let vence = $state<DateValue | undefined>(undefined)
   const venceStr = $derived(vence ? vence.toString() : '') // YYYY-MM-DD
-  const invalid = $derived(upsert_item.fields.vence.issues().length > 0)
+  const invalid = $derived(!!upsert_item.fields.vence.issues())
 </script>
 
 <div class="grid gap-2">

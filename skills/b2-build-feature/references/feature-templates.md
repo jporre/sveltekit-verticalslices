@@ -176,7 +176,8 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
         <div class="flex gap-2">
           <Button type="submit">{editingId ? 'Update' : 'Create'}</Button>
           {#if editingId}
-            <Button type="button" variant="outline" onclick={() => (editingId = null)}>Cancel</Button>
+            <!-- type="reset" clears the values that startEdit loaded with fields.set -->
+            <Button type="reset" variant="outline" onclick={() => (editingId = null)}>Cancel</Button>
           {/if}
         </div>
       </form>

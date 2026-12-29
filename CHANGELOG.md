@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-29
+
+Las references de remote functions quedan al día con la documentación actual de SvelteKit. Cada punto se comprobó contra el código de SvelteKit 3.1.1.
+
+### Corregido
+
+- `forms-recipe.md`: `fields.x.issues()` devuelve `undefined` cuando el campo es válido o todavía no se validó, y la receta hacía `.issues().length`, que lanza al pintar el formulario. Ahora usa `!!fields.x.issues()`, y el `Input` nativo no fija `aria-invalid` a mano porque `.as()` ya lo entrega.
+- `forms-recipe.md`: el checkbox nativo usa `z.boolean().default(false)`. Con `z.boolean()` solo, un checkbox sin marcar no envía valor y el envío falla la validación.
+- Plantilla 1 de b2 y `svelte5-not-react.md`: el botón Cancelar del formulario de edición es `type="reset"`. Antes dejaba en el formulario los valores del registro que se estaba editando.
+- `svelte5-not-react.md`: el ejemplo de envío manual llamaba a un `form` como función. Ahora llama a un `command`.
+- bt1: un command que no responde las instancias pedidas con `.updates(...)` deja la query en estado de error («Requested update was not handled by the remote function»). Las references decían que la tarjeta solo volvía a su lugar.
+- `sveltekit-3-remote-functions.md`: `.validate({ all: true })` reemplaza a `includeUntouched`.
+
+### Agregado
+
+- `sveltekit-3-remote-functions.md`: `.as(tipo, valor)` y el tercer argumento de `radio` y `checkbox`; varios botones de envío con `.as('submit', valor)`; checkbox obligatorio con `z.literal(true)`; `invalid(issue.campo(...))`; `miFormulario.result`; `form.submit().updates(...)`; la regla de atender toda instancia pedida (`refresh`, `set`, `reconnect` o `ignore`) con `requested(...)` e `ignoreAll()`; `await` de una query en cualquier contexto; `connected` y `for await` en `query.live`.
+
 ## [2.1.1] — 2026-12-29
 
 ### Borrado

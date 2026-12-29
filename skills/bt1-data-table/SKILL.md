@@ -212,8 +212,8 @@ The feature folder is its route folder (`src/routes/<feature>/`). Then:
    flag. Wire the project's auth and any row-level security.
 3. If the spec has kanban moves (item 17) or batch actions, add the
    `command`(s) from the same file — including the
-   `await requested(get_x, 10).refreshAll()` line. Without it the UI snaps
-   back after every write.
+   `await requested(get_x, 10).refreshAll()` line. Without it the query
+   fails on the client after every write.
 
 ### Step 3 — The table component
 
@@ -286,8 +286,8 @@ The reference files explain the reasoning; the short version:
   `amountHtml()` escape for you. Svelte snippets (the card) escape themselves.
 - **Reads are queries, writes are commands, and the command refreshes.**
   `.updates(q.withOverride(...))` on the client only *asks*; the server must
-  answer with `requested(get_x, N).refreshAll()`. Skip it and the optimistic
-  move reverts.
+  answer with `requested(get_x, N).refreshAll()`. Skip it and the query goes
+  into an error state: every requested update must be refreshed, set or ignored.
 - **`createTablePrefs` over hand-rolled state.** It replaces ~80 lines of
   visibility/order/localStorage boilerplate that used to be copied per table.
   In v9 the two slices are external atoms: the table writes them directly

@@ -74,7 +74,7 @@ El mismo repo funciona como [paquete pi](https://pi.dev/packages), sin paso extr
 
 ```bash
 pi install /ruta/a/b-pipeline-market                              # checkout local
-pi install git:github.com/jporre/sveltekit-verticalslices@v2.1.1  # git
+pi install git:github.com/jporre/sveltekit-verticalslices@v2.1.2  # git
 ```
 
 pi descubre los skills de `skills/` (invocables como `/skill:b7-issue-to-pr CUST-42`) y carga la extensión `pi/b-pipeline-compat.ts`. La extensión usa los mismos scripts de hook que Claude Code (bloqueo de `git worktree add` directo, bloqueo de dumps de `.env`, symlinks de `.env*` a los worktrees) y exporta `CLAUDE_PLUGIN_ROOT` para que los scripts del plugin resuelvan su raíz igual que en Claude Code.

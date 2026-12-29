@@ -156,7 +156,7 @@ bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" "$(gh pr view
 # → SLICE_CHECK ok | SLICE_CHECK violations=<n>
 ```
 
-Cada `VIOLATION` es un finding de arquitectura (BLOCKER/WARNING según el punto 2 de abajo).
+Cada `VIOLATION` es un finding de arquitectura (BLOCKER/WARNING según el punto 2 de abajo). Cada `WARNING` del script se confirma leyendo la línea; si es real, es finding WARNING.
 El juicio LLM cubre lo que el script no ve (duplicación, indirección, código muerto).
 
 **Gate mecánico (fix sin test):** copiar las líneas de `GATE_FINDINGS` del contexto TAL CUAL al reporte (`(ninguno)` = sin findings). No re-derivarlas.
@@ -165,11 +165,12 @@ Evalúa:
 
 1. **Simplicidad (lente de la escalera perezosa)**: ¿El código es directo o hay sobre-ingeniería? Lente — ¿pasaron de largo un peldaño que aguantaba? (¿una abstracción nueva donde la stdlib/SvelteKit/una dep ya instalada bastaba? ¿un service layer para CRUD simple? ¿una dependencia nueva para lo que son unas líneas?). Banderas concretas:
    - **Indirección innecesaria** (el antipatrón que más molesta): `query → función → abstracción Drizzle → otra función → query`. La remote function debe hacer la query Drizzle directo; cada salto intermedio sin lógica real es WARNING.
+   - **SQL-first**: PostgreSQL procesa, la página lee con `$derived(await get_x({ ...filtros }))`. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` (conjunto con tope explorado en el navegador).
    - **Abstracción de una sola implementación**: interfaz/factory/wrapper con un solo uso → WARNING (borrarlo simplifica).
    - **Helpers que envuelven una llamada**: una función que solo reenvía a otra → inline.
    - **Prosa de más**: comentarios que explican el QUÉ (el código ya lo dice), docstrings de párrafos, comentarios que referencian el task/PR. SUGGESTION para borrarlos. Un atajo deliberado se anota en la documentación del feature, no en el código.
-2. **Arquitectura colocada por feature**: ¿Los archivos están en la estructura correcta? Spec canónica (regla 99%, tabla de excepciones `$lib`, tolerancia legacy, checklist): `../b2-build-feature/references/slice-spec.md`.
-   - Todo el feature vive en su carpeta de ruta `src/routes/<feature>/` (página, remote, componentes, types)
+2. **Arquitectura colocada por feature**: ¿Los archivos están en la estructura correcta? Spec canónica (dos archivos por feature, tabla de excepciones `$lib`, tolerancia legacy, checklist): `../b2-build-feature/references/slice-spec.md`.
+   - Todo el feature vive en su carpeta de ruta `src/routes/<feature>/`. Un feature son dos archivos: `+page.svelte` y `data.remote.ts`. Cada archivo adicional corresponde a una fila de la tabla de «Estructura» del spec; un archivo de types o un wrapper sin esa razón es WARNING
    - `+page.svelte` ES la pantalla; componentes del feature en `<Componente>.svelte` (PascalCase), nunca en `src/lib/features/`
    - Remote functions dentro de la carpeta del feature, con el layout que declara el CLAUDE.md del repo (plano o con `server/`). Ningún `*.remote.ts` bajo `src/lib/`.
    - Server-only code en `.server.ts` colocados; solo lo que usan 3+ features vive en `$lib` (excepciones taxativas del spec: shadcn, css, db, auth). Con dos consumidores, el segundo importa desde la carpeta del primero
@@ -180,11 +181,11 @@ Evalúa:
    - shadcn-svelte con namespace imports (`import * as Card from ...`)
    - Lucide con deep imports (`import Plus from '@lucide/svelte/icons/plus'`)
    - snake_case para remote functions, PascalCase para componentes
-   - Drizzle: query builder tipado (`db.query.*` / `db.insert/update`); raw `sql` solo como último recurso
-4. **Tipos**: ¿Los tipos son adecuados? ¿Hay `any` injustificados? ¿Los tipos de schema Drizzle se propagan (no re-declarar interfaces a mano)?
+   - Drizzle: query builder tipado para CRUD y listados; plantilla `sql` con valores interpolados para lo que el builder no expresa (CTE, ventanas, `filter`, `jsonb`). `sql.raw` con un valor del cliente es BLOCKER
+4. **Tipos**: ¿Los tipos son adecuados? ¿Hay `any` injustificados? ¿El tipo de la pantalla sale del retorno de la query (no re-declarar interfaces a mano; con `db.execute` el tipo se declara en `data.remote.ts`)?
 5. **Complejidad innecesaria**: ¿Hay código que podría ser más simple? Usar la tabla de CLAUDE.md y `../b2-build-feature/references/simplicity-ladder.md` como guía:
    - `goto()` donde bastaba un `href`
-   - Filtrado server-side para pocos items (debería ser `$derived`)
+   - Resultado de una query copiado a `$state` o recalculado en JavaScript (debería venir listo de la consulta)
    - `$state` + `$effect` donde bastaba `$derived`
 6. **Callers de símbolos MODIFICADOS o ELIMINADOS** (así se escapó la regresión D5): si `CHANGED_SYMBOLS` trae líneas `MODIFIED:` o `REMOVED:`, trazar los call sites de cada símbolo FUERA del diff. Con `.codegraph/` en el repo usar `codegraph_callers`; si no, `rg -n '\b<simbolo>\('`. Un call site fuera del diff que la firma nueva rompe (argumentos, retorno, contrato) es **BLOCKER** citando `archivo:linea`; para un símbolo `REMOVED:`, cualquier call site que sobrevive es **BLOCKER**. Sin líneas `MODIFIED:` ni `REMOVED:`, saltar este punto. Los hallazgos van dentro de '## 2. Calidad del Código' (sin secciones nuevas: cero impacto en parsers).
 
@@ -217,7 +218,7 @@ La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatte
 **En archivos SVELTE_COMPONENT** (`.svelte`):
 
 1. `goto()` para navegación simple (debería ser `href`)
-2. `onMount` + `fetch` (debería ser remote function o load)
+2. `onMount` + `fetch` o `load()` con datos (debería ser remote function)
 3. `$effect` para computar valores (debería ser `$derived`)
 4. Spread para actualizar estado (`{...obj, key: val}` en vez de mutación directa)
 5. `<slot />` o `<slot name="...">` (Svelte 4, debería ser snippets)
@@ -227,11 +228,11 @@ La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatte
 9. Lucide imports incorrectos (`import { Plus } from 'lucide-svelte'`)
    9b. UI nativa: `confirm()`/`alert()`, spinner o texto de carga en vez de `Skeleton`, colores crudos (`text-red-500`, hex) en vez de tokens semánticos (`text-destructive`, `text-muted-foreground`) — ver `b2-build-feature/references/shadcn-ui.md`
 
-**En archivos REMOTE_FUNCTION** (`.remote.ts`): 10. Archivo bajo `src/lib/` (prohibido) 11. Query sin `refresh()` después de mutación en el componente que la usa
+**En archivos REMOTE_FUNCTION** (`.remote.ts`): 10. Archivo bajo `src/lib/` (prohibido) 11. `form` o `command` que no refresca en el servidor las queries que afecta
 
 **En archivos TYPESCRIPT** (`.ts`): 12. `try/catch` envolviendo `error()` o `redirect()` de SvelteKit 13. Errores sin estructura (`error(400, 'string')` en vez de `error(400, { message, code })`)
 
-**En archivos LOAD_SERVER**: 14. Filtrado server-side para datasets pequeños (<1000 items)
+**En archivos SVELTE_COMPONENT y REMOTE_FUNCTION**: 14. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta (excepción: la tabla de `bt1-data-table`)
 
 Cada anti-patrón encontrado es al menos WARNING (BLOCKER si causa bugs).
 

@@ -1,6 +1,6 @@
-# Complex Features (8+ files, multiple screens)
+# Complex Features (4+ screens)
 
-When a feature needs more than 5 files, the risk of "completed but broken" increases
+When a feature has 4 or more screens, the risk of "completed but broken" increases
 exponentially. The envío de resultados feature had 50 tasks marked complete, 6 planning
 documents, and 20+ files — but shipped with 5 type errors, broken edit mode, and
 commented-out security. This happens when you build by LAYER instead of by SCREEN.
@@ -78,8 +78,8 @@ Start with the screen that has the fewest dependencies:
 
 For each screen, write these files in order:
 
-1. Add types/schemas IF this screen introduces new entities
-2. Add remote functions for THIS screen only
+1. Write down the data shape THIS screen shows; add the Drizzle schema IF it introduces new entities
+2. Add remote functions for THIS screen only: one SQL-first query builds that shape (`sql-first.md`)
 3. Write the UI component
 4. Wire the route
 5. **VERIFY**: `pnpm check:machine` + browser test
@@ -101,8 +101,8 @@ All split targets stay INSIDE the feature route folder — never `src/lib/featur
 
 | Situation                                    | Split? | How (all in the route folder)                       |
 | -------------------------------------------- | ------ | --------------------------------------------------- |
-| Multiple screens sharing types               | Yes    | One `<feature>-types.ts`                             |
-| Complex validation schemas                   | Yes    | One `schemas.ts`                                     |
+| Multiple screens sharing types               | No     | `export type` from `data.remote.ts`                  |
+| Zod schema the client also needs (preflight) | Yes    | One `schemas.ts`                                     |
 | Business logic beyond CRUD                   | Yes    | `<nombre>.server.ts` next to `data.remote.ts`       |
 | Multiple destination types (adapter pattern) | Yes    | One `<destino>.server.ts` per adapter               |
 | UI components reused across screens          | Yes    | `<Componente>.svelte`, PascalCase                |

@@ -19,7 +19,7 @@ Ejemplos de código de cada anti-patrón. La lista canónica y su numeración vi
 
 ## 2. Fetch manual (o load con datos) en vez de remote functions
 
-**Anti-patrón**: Crear endpoints API y luego fetchear desde el componente con useEffect/onMount — o devolver datos de negocio desde `load()` (los datos viven en remote functions; `load` queda solo para guard/redirect, ver slice-spec §Reglas de datos).
+**Anti-patrón**: Crear endpoints API y luego fetchear desde el componente con useEffect/onMount — o devolver datos de negocio desde `load()` (los datos viven en remote functions; el guard de página vive en `hooks.server.ts`, ver slice-spec §Reglas de datos).
 
 ```svelte
 <!-- MAL: fetch manual estilo React -->
@@ -46,17 +46,17 @@ const items = $derived(await get_items())
 ```svelte
 <!-- MAL -->
 <script>
-let items = $state([])
-let filtered = $state([])
+let selectedIds = $state([])
+let selectedCount = $state(0)
 $effect(() => {
-  filtered = items.filter(i => i.active)
+  selectedCount = selectedIds.length
 })
 </script>
 
 <!-- BIEN -->
 <script>
-let items = $state([])
-let filtered = $derived(items.filter(i => i.active))
+let selectedIds = $state([])
+let selectedCount = $derived(selectedIds.length)
 </script>
 ```
 
@@ -159,21 +159,26 @@ import Plus from '@lucide/svelte/icons/plus'
 
 Ningún archivo `.remote.ts` vive bajo `src/lib/`. Las remote functions van dentro de la carpeta del feature, con el layout que declara el CLAUDE.md del repo: plano (`src/routes/<feature>/data.remote.ts`) o con `server/` (`src/routes/<feature>/server/*.remote.ts`).
 
-## 11. Query sin refresh después de mutación
+## 11. Mutación que no refresca sus queries en el servidor
 
-```svelte
-<!-- MAL: esperar auto-invalidación -->
-<script>
-await markDone({ id })
-// la lista no se actualiza sola
-</script>
+Un `command` no refresca nada por sí solo. El refresco va dentro del `command` o `form`, después de la escritura, con los mismos argumentos que la pantalla usa: viaja en la misma respuesta, sin segundo viaje.
 
-<!-- BIEN: refresh explícito -->
-<script>
-await markDone({ id })
-pendientesQ.refresh()
-</script>
+```typescript
+// MAL: la lista queda con datos viejos, o el componente hace otro viaje con pendientesQ.refresh()
+export const mark_done = command(schema, async ({ id }) => {
+  requireUser()
+  await db.update(tareas).set({ hecha: true }).where(eq(tareas.id, id))
+})
+
+// BIEN: el servidor refresca en la misma respuesta
+export const mark_done = command(schema, async ({ id }) => {
+  requireUser()
+  await db.update(tareas).set({ hecha: true }).where(eq(tareas.id, id))
+  get_pendientes().refresh()
+})
 ```
+
+Si la query tiene filtros que el servidor no conoce, el cliente pide `.updates(get_x)` y el servidor responde con `requested(get_x, N).refreshAll()`; `.withOverride(...)` se agrega para una actualización optimista.
 
 ## 12. try/catch envolviendo error() o redirect()
 
@@ -204,24 +209,29 @@ error(400, {message: 'Error'}) // falta code
 error(400, {message: 'Titulo muy corto', code: 'INVALID_TITLE_LENGTH'})
 ```
 
-## 14. Filtrado servidor-side para datasets pequeños
+## 14. Filas procesadas en JavaScript en vez de en la consulta
 
-Si el dataset tiene <1000 items, filtrar en cliente con `$derived`:
+PostgreSQL filtra, ordena, pagina y calcula. Los filtros son `$state` y viajan como argumentos de la query. Guía completa: `../../b2-build-feature/references/sql-first.md`.
 
 ```svelte
-<!-- MAL: round-trip al servidor para filtrar 50 items -->
+<!-- MAL: trae todas las filas y las procesa en el navegador -->
 <script>
-let search = $state('')
-const items = $derived(await get_items({ search }))
+const todas = $derived(await get_solicitudes())
+let estado = $state('abierta')
+let filtradas = $derived(todas.filter(s => s.estado === estado))
+let total_horas = $derived(filtradas.reduce((a, s) => a + s.horas, 0))
 </script>
 
-<!-- BIEN: filtrar en cliente -->
+<!-- BIEN: la consulta entrega filas y total; la página solo guarda el filtro -->
 <script>
-const allItems = $derived(await get_items())
-let search = $state('')
-let filtered = $derived(allItems.filter(i => i.name.includes(search)))
+let estado = $state('abierta')
+const resultado = $derived(await get_solicitudes({ estado }))
 </script>
 ```
+
+Lo mismo dentro de `data.remote.ts`: un `.filter`, `.reduce` o `.sort` sobre el resultado de una consulta va en el `where`, en un agregado o en el `order by`.
+
+Excepción: la tabla de `bt1-data-table`, que explora en el navegador un conjunto con tope.
 
 ## 9b. UI nativa en vez de shadcn-svelte (tokens y componentes del tema)
 

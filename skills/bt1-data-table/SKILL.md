@@ -41,7 +41,7 @@ src/routes/<feature>/+page.svelte ── filters + $derived(query) + mutations (
        ├─ createTablePrefs() ───── visibility/order + localStorage (+ moveTo for DnD)
        └─ exportTableXlsx() ────── XLSX from column meta
 
-data.remote.ts ─ query(): validate → auth → count → capped fetch → map
+data.remote.ts ─ query(): validate → auth → capped fetch with total → map
                  command(): validate → auth → write → requested(query).refreshAll()
 ```
 
@@ -204,11 +204,11 @@ this project's UI is Spanish — `Filtrar…`, `Sin resultados.`, `Limpiar filtr
 
 The feature folder is its route folder (`src/routes/<feature>/`). Then:
 
-1. In `types.ts`, define the **row type** (`id: string` first, then one field
-   per column, all nullable as the DB allows) and the **result type** —
-   `{ rows, total, returned, truncated, cap }`.
-2. In `data.remote.ts`, write the `query`. **Read `references/remote-function.md`**
-   — it has the count-then-capped-fetch template and explains the `truncated`
+1. In `data.remote.ts`, `export type` the **row type** (`id: string` first, then
+   one field per column, all nullable as the DB allows) and the **result type** —
+   `{ rows, total, returned, truncated, cap }`. No separate types file.
+2. In the same file, write the `query`. **Read `references/remote-function.md`**
+   — it has the capped-fetch-with-total template and explains the `truncated`
    flag. Wire the project's auth and any row-level security.
 3. If the spec has kanban moves (item 17) or batch actions, add the
    `command`(s) from the same file — including the

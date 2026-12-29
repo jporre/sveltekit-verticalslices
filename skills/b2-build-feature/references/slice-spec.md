@@ -35,6 +35,9 @@ Otros archivos se agregan en la misma carpeta solo cuando hacen falta:
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `NombreComponente.svelte`                   | Un bloque se repite dentro del feature, o `+page.svelte` ya no se lee de una pasada |
 | `schemas.ts`                                | El cliente necesita el schema zod (validación `preflight` de un formulario)         |
+| `constantes.ts`                             | Opciones de select, labels de estados o config fija del feature                     |
+| `nombre.remote.ts`                          | `data.remote.ts` supera 300 líneas o 15 funciones exportadas                        |
+| `nombre.svelte.ts`                          | Estado que leen 3 o más componentes del feature (`url-synced-state.md`)             |
 | `nombre.server.ts`                          | Lógica de servidor que no cabe con claridad en `data.remote.ts`                     |
 | `*.spec.ts`, `*.svelte.spec.ts`, `*.e2e.ts` | Tests, junto al archivo que prueban                                                 |
 | `README.md` o `docs/`                       | Hay una decisión o un porqué que el código no explica                               |
@@ -53,7 +56,9 @@ sus datos salen del `data.remote.ts` de la raíz del feature (`../data.remote`).
 El INVARIANTE: todo el manejo de datos del feature vive en su archivo remote — debuggear una
 query = revisar UN archivo, siempre el mismo path dentro del repo.
 
-Feature típico = 2-4 archivos. Más archivos = sospecha de over-engineering.
+Un feature son dos archivos. Cada archivo adicional corresponde a una fila de la tabla de arriba; si no, sobra.
+
+Los types del feature salen del retorno de sus queries. Si un componente necesita nombrar uno, se exporta con `export type` desde `data.remote.ts`; sin archivo de types.
 
 **Protección de páginas.** El guard de página vive en `hooks.server.ts` (compara
 `event.route.id`), no en un `load`. Los datos se protegen con el guard dentro de cada remote
@@ -61,7 +66,7 @@ function. Detalle: `sveltekit-3-remote-functions.md`, sección "Autenticación y
 
 ## Reglas de datos (`data.remote.ts`)
 
-- **SQL-first**: la base filtra, ordena, pagina, agrupa y calcula (Drizzle). JavaScript solo para presentación y mapeos triviales. Si el JS re-filtra o re-suma lo que SQL puede hacer, está mal. `$derived` es para estado de la interfaz, no para filtrar filas. Sin consultas dentro de un ciclo.
+- **SQL-first**: PostgreSQL filtra, ordena, pagina, agrupa y calcula, y entrega la forma que la pantalla pinta en el menor número de viajes. JavaScript solo para presentación. La página lee con `$derived(await get_x({ ...filtros }))`, con los filtros en `$state`. Guía completa (herramientas de PostgreSQL, Drizzle, medición, señales de revisión): `sql-first.md`.
 - **Prohibido `event.fetch`**: la remote function llama a Drizzle o a un cliente API directo, NUNCA a otro endpoint propio vía HTTP (ni `event.fetch` en load, ni fetch server-side interno). Es la misma capa de indirección prohibida al cliente, en su variante server.
 - **Remote functions por default**: type-safe, se llaman desde cualquier parte, corren siempre en server (acceso seguro a env vars y cliente de db) y con async experimental se consumen con `await` directo en el componente.
 - **`load()` no se usa para datos**: la deduplicación de queries por request hace gratis compartir una misma `query` entre componentes y páginas (el caso que antes justificaba `load`). No se crean `+page.server.ts`, `+layout.server.ts` ni `+page.ts`; `+server.ts` solo para consumidores externos (webhooks, callbacks de OAuth, binarios, healthcheck, sitemap) — nunca para datos internos.
@@ -124,10 +129,11 @@ un feature que ya la tiene, actualizarla en el mismo PR si el cambio invalida lo
 ## Checklist de conformidad (para review — b6 Area 2)
 
 1. Archivos nuevos del feature dentro de `src/routes/<feature>/`, con el layout del repo (o
-   el legacy que ya habitaba, si la tarea edita un legacy).
+   el legacy que ya habitaba, si la tarea edita un legacy). Cada archivo que no es `+page.svelte`
+   ni `data.remote.ts` corresponde a una fila de la tabla de «Estructura».
 2. Nada nuevo bajo `src/lib/features/`; ningún `*.remote.ts` bajo `src/lib/`.
-3. Manejo de datos NUEVO solo en el archivo remote del feature; SQL-first (filtros y agregaciones en la
-   query, no en JS); sin `+page.server.ts`, `+layout.server.ts` ni `+page.ts` nuevos para datos.
+3. Manejo de datos NUEVO solo en el archivo remote del feature; SQL-first (sin ninguna de las
+   «Señales de revisión» de `sql-first.md`); sin `+page.server.ts`, `+layout.server.ts` ni `+page.ts` nuevos para datos.
 4. Todo lo agregado a `$lib` cae en una fila de la tabla de excepciones o lo usan 3+ features
    (si no: mover al feature).
 5. Sin duplicados: la función nueva no re-implementa un helper existente.

@@ -2,44 +2,34 @@
 
 Copy-paste templates for common feature types. Replace `<feature>`, `<Feature>`, `<entity>`, `<Entity>` with your actual names.
 
-Everything for a feature is colocated in its route folder under `src/routes/`. Only `+`-prefixed
-files are special to the router, so `data.remote.ts`, components, and types all live
-flat in the route folder next to `+page.svelte`. No `src/lib/features/` split, no thin wrappers.
-Canonical layout spec (99% rule, `$lib` exceptions, legacy tolerance): `slice-spec.md`.
+A feature is two files in its route folder under `src/routes/`: `+page.svelte` and `data.remote.ts`.
+The types of the screen are the return types of its queries, so there is no types file.
+No `src/lib/features/` split, no thin wrappers.
+Canonical layout spec (`$lib` exceptions, legacy tolerance): `slice-spec.md`. How the data is queried: `sql-first.md`.
 
 ## Template 1: Simple CRUD (List + Create + Edit + Delete)
 
-The most common feature. One entity, one screen.
-
-### `src/routes/<feature>/<feature>-types.ts`
-
-```typescript
-import type { InferSelectModel } from 'drizzle-orm'
-import { ta<Entity> } from '$lib/server/db/schema'
-
-export type <Entity> = InferSelectModel<typeof ta<Entity>>
-```
-
-> For simple features you can skip this file and `export type` directly from `data.remote.ts`.
+The most common feature. One entity, one screen, two files.
 
 ### `src/routes/<feature>/data.remote.ts`
 
 ```typescript
-import { query, form, command, getRequestEvent } from '$app/server'
+import { query, form, command } from '$app/server'
 import { z } from 'zod'
-import { error } from '@sveltejs/kit'
 import { db } from '$lib/server/db'
 import { ta<Entity> } from '$lib/server/db/schema'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 
 import { requireUser } from '$lib/server/auth'  // guard transversal del repo
 
-// List
+// List: only the columns the screen shows. A catalog that grows uses Template 2.
 export const get_<entities> = query(async () => {
   requireUser()
-  return db.query.ta<Entity>.findMany({
-    orderBy: (t, { desc }) => [desc(t.createdAt)],
-  })
+  return db
+    .select({ id: ta<Entity>.id, name: ta<Entity>.name })
+    .from(ta<Entity>)
+    .orderBy(desc(ta<Entity>.createdAt))
+    .limit(200)
 })
 
 // Upsert (create + edit in ONE form)
@@ -83,20 +73,21 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
 ```svelte
 <script lang="ts">
   import { get_<entities>, upsert_<entity>, delete_<entity> } from './data.remote'
+  import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import * as Card from '$lib/components/ui/card'
   import * as Table from '$lib/components/ui/table'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { toast } from 'svelte-sonner'
-  import Plus from '@lucide/svelte/icons/plus'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Trash from '@lucide/svelte/icons/trash-2'
 
   const items = $derived(await get_<entities>())
   let editingId = $state<string | null>(null)
+  let deleteId = $state<string | null>(null)
 
-  function startEdit(item: typeof items[0]) {
+  function startEdit(item: (typeof items)[number]) {
     editingId = item.id
     upsert_<entity>.fields.set({
       id: item.id,
@@ -105,15 +96,9 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
     })
   }
 
-  function cancelEdit() {
-    editingId = null
-  }
-
-  async function handleDelete(id: string) {
-    // Confirmación destructiva: AlertDialog, NUNCA confirm() nativo (references/shadcn-ui.md)
-    // <AlertDialog.Root bind:open={!!deleteId}> + <AlertDialog.Action onclick={() => handleDelete(deleteId)}>
+  async function confirmDelete() {
     if (!deleteId) return
-    await delete_<entity>({ id })
+    await delete_<entity>({ id: deleteId })
     deleteId = null
     toast.success('Deleted')
   }
@@ -146,7 +131,7 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
                   <Button size="icon" variant="ghost" onclick={() => startEdit(item)}>
                     <Pencil class="h-4 w-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" onclick={() => handleDelete(item.id)}>
+                  <Button size="icon" variant="ghost" onclick={() => (deleteId = item.id)}>
                     <Trash class="h-4 w-4" />
                   </Button>
                 </Table.Cell>
@@ -166,17 +151,22 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
     <Card.Content>
       <form
         class="flex flex-col gap-4"
-        {...upsert_<entity>.enhance(async ({ form, submit }) => {
+        {...upsert_<entity>.enhance(async (form) => {
           try {
-            await submit()
-            form.reset()
-            editingId = null
-            toast.success(editingId ? 'Updated' : 'Created')
+            if (await form.submit()) {
+              form.element.reset()
+              toast.success(editingId ? 'Updated' : 'Created')
+              editingId = null
+            }
           } catch {
             toast.error('Error saving')
           }
         })}
       >
+        <!-- The id travels only if an input carries it: without this, an edit creates a new row -->
+        {#if editingId}
+          <input {...upsert_<entity>.fields.id.as('hidden', editingId)} />
+        {/if}
         <div class="grid gap-2">
           <Label for="name">Name</Label>
           <Input {...upsert_<entity>.fields.name.as('text')} id="name" placeholder="Name" />
@@ -186,66 +176,72 @@ The UI lives directly in `+page.svelte` and imports the colocated remote file:
         <div class="flex gap-2">
           <Button type="submit">{editingId ? 'Update' : 'Create'}</Button>
           {#if editingId}
-            <Button type="button" variant="outline" onclick={cancelEdit}>Cancel</Button>
+            <Button type="button" variant="outline" onclick={() => (editingId = null)}>Cancel</Button>
           {/if}
         </div>
       </form>
     </Card.Content>
   </Card.Root>
 </div>
+
+<!-- Destructive confirmation: AlertDialog, never native confirm() (shadcn-ui.md) -->
+<AlertDialog.Root open={!!deleteId} onOpenChange={(open) => { if (!open) deleteId = null }}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Delete this item?</AlertDialog.Title>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Action onclick={confirmDelete}>Delete</AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>
 ```
 
-That's the whole feature: one folder, `+page.svelte` + `data.remote.ts` (+ optional types). Copy the folder to reuse it elsewhere.
+That's the whole feature: one folder, `+page.svelte` + `data.remote.ts`. Copy the folder to reuse it elsewhere.
 
 ---
 
 ## Template 2: List with Filters + Detail Modal
 
-For viewing items with search/filter and opening a detail view.
+For viewing items with search/filter and opening a detail view. PostgreSQL filters, orders,
+pages and counts in one statement; the page only holds the filter state.
 
 ### Additional in `data.remote.ts`
 
 ```typescript
-// Query with filters
+import { and, desc, eq, ilike } from 'drizzle-orm'
+import { error } from '@sveltejs/kit'
+
 const filterSchema = z.object({
-  search: z.string().optional(),
-  status: z.enum(['active', 'inactive', 'all']).optional(),
-  page: z.number().int().min(1).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
+  search: z.string().max(100).nullable(),
+  status: z.enum(['active', 'inactive']).nullable(),
+  page: z.number().int().min(1),
 })
+const PAGE_SIZE = 50
 
-export const get_<entities> = query(filterSchema, async (filters) => {
+// One statement: the page of rows, and the total of the filtered set as a scalar
+// subquery (db.$count). `and()` skips the filters that are undefined.
+export const get_<entities> = query(filterSchema, async ({ search, status, page }) => {
   requireUser()
-  const page = filters.page ?? 1
-  const limit = filters.limit ?? 50
-  const offset = (page - 1) * limit
+  const where = and(
+    search ? ilike(ta<Entity>.name, `%${search}%`) : undefined,
+    status ? eq(ta<Entity>.status, status) : undefined,
+  )
+  const rows = await db
+    .select({
+      id: ta<Entity>.id,
+      name: ta<Entity>.name,
+      status: ta<Entity>.status,
+      total: db.$count(ta<Entity>, where),
+    })
+    .from(ta<Entity>)
+    .where(where)
+    .orderBy(desc(ta<Entity>.createdAt))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE)
 
-  let where = undefined
-  const conditions = []
-
-  if (filters.search) {
-    conditions.push(ilike(ta<Entity>.name, `%${filters.search}%`))
-  }
-  if (filters.status && filters.status !== 'all') {
-    conditions.push(eq(ta<Entity>.status, filters.status))
-  }
-  if (conditions.length > 0) {
-    where = and(...conditions)
-  }
-
-  const [items, totalResult] = await Promise.all([
-    db.select().from(ta<Entity>).where(where)
-      .orderBy(desc(ta<Entity>.createdAt))
-      .limit(limit).offset(offset),
-    db.select({ count: count() }).from(ta<Entity>).where(where),
-  ])
-
-  return {
-    items,
-    total: totalResult[0]?.count ?? 0,
-    page,
-    limit,
-  }
+  return { items: rows, total: rows[0]?.total ?? 0, page_size: PAGE_SIZE }
 })
 
 // Single item detail
@@ -254,6 +250,7 @@ export const get_<entity> = query(
   async ({ id }) => {
     requireUser()
     const item = await db.query.ta<Entity>.findFirst({
+      columns: { id: true, name: true, status: true },
       where: (t, { eq }) => eq(t.id, id),
     })
     if (!item) error(404, { message: 'No encontrado', code: 'NOT_FOUND' })
@@ -262,31 +259,38 @@ export const get_<entity> = query(
 )
 ```
 
+`ilike '%texto%'` over a table that grows needs a trigram GIN index, or full text search: see `sql-first.md`.
+
 ### Component pattern for filtered list
 
 ```svelte
 <script lang="ts">
-  import { get_<entities> } from './data.remote'
+  import { get_<entities>, get_<entity> } from './data.remote'
 
-  let search = $state('')
-  let status = $state<'all' | 'active' | 'inactive'>('all')
+  let search = $state<string | null>(null)
+  let status = $state<'active' | 'inactive' | null>(null)
   let page = $state(1)
 
-  // Reactive query — re-fetches when search/status/page changes
-  const result = $derived(await get_<entities>({
-    search: search || undefined,
-    status: status !== 'all' ? status : undefined,
-    page,
-    limit: 50,
-  }))
+  // The filters are state; the remote data reads like a local variable.
+  // When search, status or page changes, the query runs again.
+  const result = $derived(await get_<entities>({ search, status, page }))
 
   let selectedId = $state<string | null>(null)
 </script>
 
 <div class="mb-4 flex gap-4">
-  <Input bind:value={search} placeholder="Search..." class="max-w-sm" />
-  <select bind:value={status} class="rounded border px-3">
-    <option value="all">All</option>
+  <!-- onchange, not bind:value: one request when the user confirms, not one per keystroke -->
+  <Input
+    value={search ?? ''}
+    onchange={(e) => { search = e.currentTarget.value || null; page = 1 }}
+    placeholder="Search..."
+    class="max-w-sm"
+  />
+  <select
+    class="rounded border px-3"
+    onchange={(e) => { status = (e.currentTarget.value || null) as typeof status; page = 1 }}
+  >
+    <option value="">All</option>
     <option value="active">Active</option>
     <option value="inactive">Inactive</option>
   </select>
@@ -303,7 +307,7 @@ export const get_<entity> = query(
   <span>{result.total} total</span>
   <div class="flex gap-2">
     <Button disabled={page <= 1} onclick={() => page--}>Previous</Button>
-    <Button disabled={page * 50 >= result.total} onclick={() => page++}>Next</Button>
+    <Button disabled={page * result.page_size >= result.total} onclick={() => page++}>Next</Button>
   </div>
 </div>
 
@@ -328,37 +332,46 @@ export const get_<entity> = query(
 
 ## Template 3: Dashboard with Metrics
 
-Multiple queries, display as cards and charts.
+PostgreSQL computes every indicator in one pass over the table, the percentage included.
+The page shows numbers; it does no arithmetic.
 
-### `data.remote.ts`
+### Additional in `data.remote.ts`
 
 ```typescript
-export const get_dashboard_stats = query(async () => {
-  requireUser()
+import { count, eq, sql } from 'drizzle-orm'
 
-  const [totalResult, activeResult, recentResult] = await Promise.all([
-    db.select({ count: count() }).from(ta<Entity>),
-    db.select({ count: count() }).from(ta<Entity>).where(eq(ta<Entity>.status, 'active')),
-    db.select().from(ta<Entity>).orderBy(desc(ta<Entity>.createdAt)).limit(5),
-  ])
-
-  return {
-    total: totalResult[0]?.count ?? 0,
-    active: activeResult[0]?.count ?? 0,
-    recent: recentResult,
-  }
-})
+export const get_dashboard_stats = query(
+  z.object({ category: z.string().nullable() }),
+  async ({ category }) => {
+    requireUser()
+    const [stats] = await db
+      .select({
+        total: count(),
+        active: sql<number>`count(*) filter (where ${ta<Entity>.status} = 'active')`.mapWith(Number),
+        active_pct: sql<number | null>`round(100.0 * count(*) filter (where ${ta<Entity>.status} = 'active') / nullif(count(*), 0), 1)`.mapWith(Number),
+      })
+      .from(ta<Entity>)
+      .where(category ? eq(ta<Entity>.category, category) : undefined)
+    return stats
+  },
+)
 ```
 
-### Dashboard component
+### Dashboard page
 
 ```svelte
 <script lang="ts">
-import {get_dashboard_stats} from './data.remote'
-import * as Card from '$lib/components/ui/card'
+  import { get_dashboard_stats } from './data.remote'
+  import * as Card from '$lib/components/ui/card'
 
-const stats = $derived(await get_dashboard_stats())
+  let category = $state<string | null>(null)
+  const stats = $derived(await get_dashboard_stats({ category }))
 </script>
+
+<select class="mb-4 rounded border px-3" onchange={(e) => (category = e.currentTarget.value || null)}>
+  <option value="">All</option>
+  <!-- TODO: one option per category -->
+</select>
 
 <div class="grid gap-4 md:grid-cols-3">
   <Card.Root>
@@ -384,30 +397,14 @@ const stats = $derived(await get_dashboard_stats())
       <Card.Description>Rate</Card.Description>
     </Card.Header>
     <Card.Content>
-      <p class="text-2xl font-bold">
-        {stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0}%
-      </p>
+      <p class="text-2xl font-bold">{stats.active_pct ?? 0}%</p>
     </Card.Content>
   </Card.Root>
 </div>
-
-<!-- Recent items -->
-<Card.Root class="mt-6">
-  <Card.Header>
-    <Card.Title>Recent</Card.Title>
-  </Card.Header>
-  <Card.Content>
-    {#each stats.recent as item (item.id)}
-      <div class="flex items-center justify-between py-2">
-        <span>{item.name}</span>
-        <span class="text-muted-foreground text-sm">
-          {new Date(item.createdAt).toLocaleDateString()}
-        </span>
-      </div>
-    {/each}
-  </Card.Content>
-</Card.Root>
 ```
+
+A board with percentiles, ranking, a monthly trend, a comparison against the previous period and
+a detail list, all in ONE request: the worked example in `sql-first.md`.
 
 ---
 
@@ -442,8 +439,9 @@ import HistoryTab from './HistoryTab.svelte'
 </Tabs.Root>
 ```
 
-Each tab is a separate component in the route folder (PascalCase) that
-imports its remote functions from `./data.remote`. Keep tabs independent — each manages its own data.
+Start with the tabs inline in `+page.svelte`. Move a tab to its own component (PascalCase, in the
+route folder, as above) only when the page no longer reads in one pass. Each tab component imports
+its remote functions from `./data.remote` and manages its own data.
 
 ## Template 5: Escritura multi-tabla (padre + hijos en una operación)
 

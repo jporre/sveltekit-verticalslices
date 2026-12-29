@@ -22,13 +22,13 @@ import { form, query, getRequestEvent } from '$app/server'
 import { error } from '@sveltejs/kit'
 import { db } from '$lib/server/db'
 import { taItem } from '$lib/server/db/schema'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 
 import { requireUser } from '$lib/server/auth'  // guard transversal del repo
 
 export const get_items = query(async () => {
   requireUser()
-  return db.query.taItem.findMany({ orderBy: (t, { desc }) => [desc(t.createdAt)] })
+  return db.select({ id: taItem.id, nombre: taItem.nombre }).from(taItem).orderBy(desc(taItem.createdAt)).limit(200)
 })
 
 const upsertSchema = z.object({
@@ -72,11 +72,12 @@ Client: spread the form on `<form>`, native fields via `.as()`, toast on success
   <Card.Content>
     <form
       class="flex flex-col gap-4"
-      {...upsert_item.enhance(async ({ form, submit }) => {
+      {...upsert_item.enhance(async (form) => {
         try {
-          await submit()
-          form.reset()
-          toast.success('Guardado')
+          if (await form.submit()) {
+            form.element.reset()
+            toast.success('Guardado')
+          }
         } catch {
           toast.error('Error al guardar')
         }

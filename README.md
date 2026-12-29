@@ -74,7 +74,7 @@ El mismo repo funciona como [paquete pi](https://pi.dev/packages), sin paso extr
 
 ```bash
 pi install /ruta/a/b-pipeline-market                              # checkout local
-pi install git:github.com/jporre/sveltekit-verticalslices@v2.0.0  # git
+pi install git:github.com/jporre/sveltekit-verticalslices@v2.1.0  # git
 ```
 
 pi descubre los skills de `skills/` (invocables como `/skill:b7-issue-to-pr CUST-42`) y carga la extensión `pi/b-pipeline-compat.ts`. La extensión usa los mismos scripts de hook que Claude Code (bloqueo de `git worktree add` directo, bloqueo de dumps de `.env`, symlinks de `.env*` a los worktrees) y exporta `CLAUDE_PLUGIN_ROOT` para que los scripts del plugin resuelvan su raíz igual que en Claude Code.
@@ -105,7 +105,7 @@ Skills are namespaced `b-pipeline:<skill>`.
 | **b7-issue-to-pr** | One task → one reviewed PR. Reads the task once, moves it to `started`, builds in a worktree following `skills/b7-issue-to-pr/references/carril.md`, runs CI `cambio`, opens the PR and runs `b6` once. With "resuelve"/"termina"/"cierra" it hands off to `b9-close`. Creates the `plan` block of `.b-pipeline/project.json` the first time. |
 | **b10-ship** | A batch of Plan tasks (an initiative or a `KEY-N` list). The session coordinates: one lane per feature folder (up to 6 in parallel, `general-purpose` subagents), one independent reviewer per PR, serial merges, one CI `integracion` run, closing in Plan. Also the go-live (section «Salida a producción»). |
 | **b1-add-worktree** | Creates an isolated worktree (`setup-worktree.sh`: free dev port, `.env*` links, install) and gates on a clean tree (`assert-clean.sh`). |
-| **b2-build-feature** | The SvelteKit build guide: Remote Functions, Svelte 5 runes, Drizzle, shadcn-svelte, flat feature layout. `check-slice.sh` checks the layout. |
+| **b2-build-feature** | The SvelteKit build guide: a feature is two files (`+page.svelte` + `data.remote.ts`), SQL-first data (PostgreSQL processes, Remote Functions deliver, Svelte 5 runes react), Drizzle, shadcn-svelte. `check-slice.sh` checks the layout. |
 | **b3-git-commit** | Conventional commits with intelligent staging and a clean-tree gate. The message of a Plan task starts with `KEY-N`. |
 | **b4-pull-request** | Creates the PR (`--plan=KEY-N` or `--issue=N`, `--body-file`). |
 | **b6-pr-review** | Reviews a PR across five areas and emits `B6_VERDICT ... blockers=N`, with ` human=required` when a person must look. Reads the `LOCAL_CI=...` line instead of re-running tests. Flags `--auto` (called by an orchestrator) and `--light`. |
@@ -172,16 +172,16 @@ A task goes to «Needs info» only when five conditions hold: the block is exter
      "columns": { "backlog": 7, "needs_info": 42, "unstarted": 8, "started": 9, "completed": 10, "canceled": 11 } }
    ```
 
-3. **CLAUDE.md.** Paste this block in the repo's `CLAUDE.md`. Adapt the content of each bullet; do not add bullets. A repo with the flat layout changes only «Estructura»; a repo without demo scripts deletes «Demo».
+3. **CLAUDE.md.** Paste this block in the repo's `CLAUDE.md`. Adapt the content of each bullet; do not add bullets. A repo with another layout inside the feature folder (`server/`, `ui/`, `tests/`, `docs/`) changes only «Estructura» and «Comentarios»; a repo without demo scripts deletes «Demo».
 
    ```markdown
    ## Flujo de trabajo
 
    - **Tareas.** Viven en Plan, proyecto `CUST` (MCP `plan`). Los ids de columna están en `.b-pipeline/project.json`. Una tarea que espera a una persona va a la columna «Needs info» con un comentario: la pregunta exacta, quién responde, qué quedó hecho y cómo se retoma.
    - **Verificación.** Mientras editas: `pnpm test:unit related --run <archivos>`. `./ci.sh` una vez antes del push. `./ci.sh despliegue` una vez después de fusionar un lote. `./ci.sh completo` solo antes de `pnpm version`.
-   - **Estructura.** La carpeta de la ruta es el feature. Dentro: `server/` (remote functions), `ui/`, `tests/`, `docs/`. Ningún `*.remote.ts` bajo `src/lib`. `src/lib` es para lo que usan 3 features o más.
+   - **Estructura.** La carpeta de la ruta es el feature: `+page.svelte` y `data.remote.ts`. PostgreSQL procesa los datos; la página los lee con `$derived(await ...)`. Ningún `*.remote.ts` bajo `src/lib`. `src/lib` es para lo que usan 3 features o más.
    - **Demo.** Los guiones `e2e/guion-*.script.ts` corren solo a pedido, con `--video` y `--reset`. No son parte de `ci.sh`.
-   - **Comentarios.** Sin comentarios en `src/`. El porqué va en `docs/` del feature.
+   - **Comentarios.** Sin comentarios en `src/`. El porqué va en el `README.md` del feature.
    ```
 
 ---

@@ -67,12 +67,34 @@ cat >"$a/+server.ts" <<'CODE'
 import { exportSchema } from '@bnexchile/data-table/server';
 const esquema = exportSchema(config);
 export async function POST({ locals }) {
-	const persona = quien(locals);
-	return fuente.exportar(persona, await esquema.parseAsync({}));
+	const persona = requirePermission(locals, 'exportar:operaciones');
+	return fuente.exportar({ org: persona.organizacionId }, await esquema.parseAsync({}));
 }
 CODE
 correr bash "$T" "$TMP/armado"
 check "cursor de MongoDB y esquema declarado fuera del handler se aceptan" "$([ "$rc" = 0 ]; echo $?)"
+
+# La ruta de exportación tal como la enseña la skill, y la misma sin el guard.
+e="$TMP/ruta/src/routes/operaciones/exportar"; mkdir -p "$e"
+awk '/^## exportar\/\+server\.ts/{s=1} s&&/^```ts$/{p=1;next} p&&/^```$/{exit} p' \
+  "$R/skills/bt1-data-table/references/exportacion.md" >"$e/+server.ts"
+correr bash "$T" "$TMP/ruta"
+check "exportar/+server.ts de la plantilla se acepta" "$([ "$rc" = 0 ] && grep -q "requirePermission('exportar:" "$e/+server.ts"; echo $?)"
+grep -v 'requirePermission(' "$e/+server.ts" >"$TMP/sin-guard" && cp "$TMP/sin-guard" "$e/+server.ts"
+correr bash "$T" "$TMP/ruta"
+check "la plantilla sin guard se rechaza" "$([ "$rc" = 1 ] && tiene '^TABLE_RULE=tabla-descarga-sin-autorizacion file=src/routes/operaciones/exportar/\+server.ts line=[0-9]+$'; echo $?)"
+printf "%s\n" "import { x } from '@bnexchile/data-table/server';" "export const POST = async ({ locals }) => {" \
+  "	const { org } = quien(locals);" "	return consulta.generar({ org });" "};" >"$e/+server.ts"
+correr bash "$T" "$TMP/ruta"
+check "en la carpeta exportar la sesión sola no basta" "$([ "$rc" = 1 ] && tiene 'tabla-descarga-sin-autorizacion .*line=2$'; echo $?)"
+
+# Nombres genéricos: cuentan como filas solo si las reciben.
+for caso in 'const items = await get_operaciones(); items.filter(Boolean);' 'let datos = []; datos = resultado.rows; datos.sort();' \
+  'const v = (resultado.rows ?? []).slice().sort();'; do
+  printf "<script lang=\"ts\">\n\timport { DataTable } from '@bnexchile/data-table';\n\t%s\n</script>\n" "$caso" >"$a/+page.svelte"
+  correr bash "$T" "$TMP/armado" src/routes/operaciones/+page.svelte
+  check "orden en navegador: $caso" "$([ "$rc" = 1 ] && tiene 'tabla-orden-en-navegador .*line=3$'; echo $?)"
+done
 
 # --- veredicto: TABLE_RULES=fail impide aprobar ---
 printf '# r\nTABLE_RULES=fail findings=1\n' >"$TMP/reporte.md"
@@ -88,7 +110,7 @@ cat >"$TMP/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
   *headRefOid*) jq -n --arg o "$PR_OID" --arg b "$PR_BODY" '{headRefOid: $o, body: $b, headRefName: "feat/x", additions: 1, deletions: 0, changedFiles: 1}' ;;
-  *--name-only*) echo src/routes/operaciones/+page.svelte ;;
+  *--name-only*) echo "${PR_FILE:-src/routes/operaciones/+page.svelte}" ;;
   *) : ;;
 esac
 GH
@@ -111,6 +133,14 @@ revisar 'BROWSER_CHECK=pass specs=0'
 check "specs=0 no acredita" "$(tiene 'BROWSER_OK=false' && tiene '^- \*\*BLOCKER\*\*: #7 .*specs mayor que 0'; echo $?)"
 revisar 'BROWSER_CHECK=fail specs=2'
 check "BROWSER_CHECK=fail no acredita" "$(tiene 'BROWSER_OK=false' && tiene '^- \*\*BLOCKER\*\*: #7 '; echo $?)"
+
+for caso in true:src/routes/ops/consulta.server.ts true:apps/uno/src/routes/ops/columnas.ts \
+  'true:src/routes/ops/exportar/+server.ts' 'false:src/routes/api/export/+server.ts' false:src/lib/util.ts; do
+  export PR_FILE="${caso#*:}"
+  revisar 'BROWSER_CHECK=pass specs=1'
+  check "TOCA_UI=${caso%%:*} con $PR_FILE" "$(tiene "^TOCA_UI=${caso%%:*} "; echo $?)"
+done
+unset PR_FILE
 
 publicar mal
 echo '<p>checkout local distinto</p>' >"$r/src/routes/operaciones/+page.svelte"

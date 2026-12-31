@@ -108,23 +108,32 @@ while IFS= read -r f; do
 
   entrada=0; case "$f" in *.remote.ts|*+server.ts) entrada=1 ;; esac
   navegador=1; case "$f" in *.server.ts|*.remote.ts|*+server.ts|server/*|*/server/*) navegador=0 ;; esac
+  # En una ruta, la descarga también se reconoce por la llamada o la carpeta, y exige un permiso.
+  ruta=0; case "$f" in *+server.ts) ruta=1 ;; esac
+  carpeta=0; case "/$f" in */export*/+server.ts|*/descarg*/+server.ts) carpeta=1 ;; esac
 
   while read -r regla l; do
     [ -n "$regla" ] && hallar "$regla" "$f" "$l"
   done <<SALIDA
-$(sentencias "$f" | awk -v modo="$modo" -v entrada="$entrada" -v navegador="$navegador" '
-  BEGIN { filas = "rows|filas|registros|resultados|items|docs|documentos|datos|data|current" }
+$(sentencias "$f" | awk -v modo="$modo" -v entrada="$entrada" -v navegador="$navegador" -v ruta="$ruta" -v carpeta="$carpeta" '
+  BEGIN {
+    # items, data y datos son nombres genéricos (un menú, page.data): solo cuentan si reciben filas.
+    filas = "rows|filas|registros|resultados|docs|documentos|current"
+    # Lo que puede ir entre las filas y su .sort o .filter sin que dejen de serlo.
+    paso = "([]!?)]|[ \t]*([?][?]|[|][|])[ \t]*\\[\\]|[?]?[.](slice|concat|map|flatMap|flat|values|toReversed|reverse)\\(([^()]|\\([^()]*\\))*\\))"
+  }
   function sobre_filas(t) { return t ~ ("(^|[^A-Za-z0-9_$])(" filas ")[]!?)]*[.]") || t ~ /toArray\(\)\)+[.]?$/ }
+  function directo(t) { return t ~ ("(^|[^A-Za-z0-9_$])(" filas ")" paso "*[.]$") || t ~ /toArray\(\)\)+[.]$/ }
   function cerrar() {
-    if (bajada && !(auth && alcance)) print "tabla-descarga-sin-autorizacion " bajada
-    bajada = 0; auth = 0; alcance = 0
+    if (bajada && !((ruta ? permiso : auth) && alcance)) print "tabla-descarga-sin-autorizacion " bajada
+    bajada = 0; auth = 0; permiso = 0; alcance = 0
   }
   {
     n = $0; sub(/:.*/, "", n); t = substr($0, length(n) + 2)
 
     # Nombres que reciben filas: desde aquí cuentan como filas.
-    if (match(t, /(const|let)[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=/)) {
-      v = substr(t, RSTART, RLENGTH); sub(/^(const|let)[ \t]+/, "", v); sub(/[ \t]*=$/, "", v)
+    if (match(t, /(const|let)[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=/) || match(t, /(^|[;{])[ \t]*(items|data|datos)[ \t]*=/)) {
+      v = substr(t, RSTART, RLENGTH); sub(/^[;{]?[ \t]*((const|let)[ \t]+)?/, "", v); sub(/[ \t]*=$/, "", v)
       r = substr(t, RSTART + RLENGTH)
       if (r !~ /get_(opciones|sesion|pantalla|version|totales)/ && r !~ /[.](reduce|length|find)/ &&
           (r ~ /[.]rows([^A-Za-z0-9_]|$)/ || r ~ /[.]toArray\(\)/ || r ~ /get_[a-z0-9_]+\(/))
@@ -137,7 +146,7 @@ $(sentencias "$f" | awk -v modo="$modo" -v entrada="$entrada" -v navegador="$nav
         op = substr(resto, RSTART, RLENGTH); antes = antes substr(resto, 1, RSTART - 1) "."
         resto = substr(resto, RSTART + RLENGTH)
         cursor = antes ~ /[.](find|aggregate)\(/ && antes !~ /toArray/
-        if (!cursor && resto !~ /^[ \t]*[{]/ && sobre_filas(antes)) { print "tabla-orden-en-navegador " n; break }
+        if (!cursor && resto !~ /^[ \t]*[{]/ && directo(antes)) { print "tabla-orden-en-navegador " n; break }
         antes = antes substr(op, 2)
       }
     }
@@ -158,9 +167,12 @@ $(sentencias "$f" | awk -v modo="$modo" -v entrada="$entrada" -v navegador="$nav
       if (t ~ /^[ \t]*export[ \t]/) {
         cerrar(); dentro = 1
         if (t ~ /export[ \t]+(const|async function|function)[ \t]+[a-z_]*(export|descarg|download)/) bajada = n
+        if (carpeta && t ~ /export[ \t]+(const|async function|function)[ \t]+(GET|POST|PUT|PATCH|fallback)([^A-Za-z0-9_]|$)/) bajada = n
       }
+      if (ruta && t ~ /exportar[A-Za-z0-9_]*\(/ && dentro && !bajada) bajada = n
       if (t ~ /xlsxResponse|xlsxStream|exportSchema|text\/csv|[Cc]ontent-[Dd]isposition|spreadsheetml/ && dentro && !bajada) bajada = n
       if (t ~ /(require[A-Za-z]*|quien)\(|locals[.]user/) auth = 1
+      if (t ~ /require[A-Za-z]*(Permi|Role|Rol|Scope)[A-Za-z]*\(|require[A-Za-z]*\([ \t]*["\047]/) permiso = 1
       if (t ~ /quien|organizacion|[Tt]enant|empresa|(^|[^A-Za-z])org([^a-z]|$)|(usuario|user)[.]id/) alcance = 1
     }
   }

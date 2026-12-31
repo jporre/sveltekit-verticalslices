@@ -37,6 +37,8 @@ Corrección: la columna declara `aggregates`, `get_totales` suma en la base y el
 
 Busca funciones de `*.remote.ts` y `+server.ts` que exportan o descargan filas sin autorizar o sin limitar por organización, y archivos armados en el navegador (`new Blob`, `text/csv`).
 
+En un `+server.ts` cuenta como descarga la ruta de una carpeta `export*` o `descarg*`, o la que llama `exportar(`, y exige `requirePermission` (o un guard que reciba el permiso): la sesión sola (`quien()`, `requireUser()`) no basta.
+
 Es un error porque cualquiera que llame la función se lleva filas que no puede ver. Un archivo armado en el navegador solo tiene la página y no pasa por el control del servidor.
 
 ```ts

@@ -3,6 +3,7 @@
 # Uso: bash pr-context.sh <PR_NUMBER> [--light]
 #   --light: fuerza modo light (modo efectivo = flag O size-gate)
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib.sh"
 
 PR="${1:?Uso: pr-context.sh <PR_NUMBER> [--light]}"
 case "$PR" in -h|--help) echo "Uso: pr-context.sh <PR_NUMBER> [--light]"; exit 0 ;; esac
@@ -59,9 +60,9 @@ HEAD_OID="$(echo "$META" | jq -r '.headRefOid')"
 echo "$META" | jq -r '.body // ""' | grep -o 'LOCAL_CI=.*' | tail -1 | grep . || echo "(sin línea LOCAL_CI)"
 BC="$(echo "$META" | jq -r '.body // ""' | grep -o 'BROWSER_CHECK=.*' | tail -1 || true)"
 echo "${BC:-(sin línea BROWSER_CHECK)}"
-# Prueba en navegador: obligatoria cuando el PR toca una pantalla o sus remote functions.
+# Prueba en navegador: obligatoria cuando el PR toca una pantalla, sus datos o su exportación.
 TOCA_UI=false
-if printf '%s\n' "$FILES" | grep -qE '(^|/)src/.*(\.svelte|\.remote\.ts)$'; then TOCA_UI=true; fi
+if [ -n "$(printf '%s\n' "$FILES" | bp_ui_files || true)" ]; then TOCA_UI=true; fi
 BC_SHA="$(printf '%s' "$BC" | sed -n 's/.* sha=\([0-9a-f]*\).*/\1/p')"
 BC_OK=false
 # specs=0 es cero pruebas ejecutadas: no acredita aunque la línea diga pass.
@@ -112,7 +113,7 @@ if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | gr
   echo "- **WARNING**: #$PR fix sin test de regresión — agregar un test que falle sin el fix, o justificar por qué no aplica"; GF=1
 fi
 if [ "$TOCA_UI" = true ] && [ "$BC_OK" = false ]; then
-  echo "- **BLOCKER**: #$PR toca pantallas o remote functions y no trae BROWSER_CHECK=pass con specs mayor que 0 de su último commit — correr scripts/browser-check.sh <worktree> --pr $PR"; GF=1
+  echo "- **BLOCKER**: #$PR toca pantallas, sus datos o su exportación y no trae BROWSER_CHECK=pass con specs mayor que 0 de su último commit — correr scripts/browser-check.sh <worktree> --pr $PR"; GF=1
 fi
 # Reglas de tabla sobre el contenido del último commit del PR, no sobre el checkout local.
 if printf '%s\n' "$FILES" | grep -qE '\.(svelte|ts)$'; then

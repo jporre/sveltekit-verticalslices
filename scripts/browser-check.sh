@@ -15,7 +15,8 @@
 #     carpeta no tiene, sube hasta la primera que tenga, sin salir del feature (no usa la prueba de
 #     src/routes ni la de un grupo «(x)»). Un .svelte o *.remote.ts tocado fuera de src/routes
 #     (un componente compartido) corre todas las pruebas de src/routes.
-#     En una pantalla con tabla, columnas.ts y consulta.server.ts cuentan como tocados.
+#     columnas.ts, consulta.server.ts y el +server.ts de una carpeta export* o descarg* (fuera de
+#     src/routes/api) cuentan como tocados.
 #     Cambiar la versión de @bnexchile/data-table en package.json corre todas las pruebas de src/routes.
 #     «Tocado» = diferencia contra la base (CI_BASE, o la rama por defecto), cambios sin commit y
 #     archivos nuevos. Un archivo borrado no cuenta.
@@ -133,7 +134,7 @@ if [ "${#specs[@]}" -eq 0 ]; then
     {
       [ -n "$mb" ] && g diff --name-only --relative --diff-filter=d "$mb" 2>/dev/null
       g ls-files --others --exclude-standard
-    } | grep -E '^src/.*(\.svelte|\.remote\.ts)$|^src/routes/(.*/)?(columnas|consulta\.server)\.ts$'
+    } | grep '^src/' | bp_ui_files
     # Otra versión del paquete cambia todas las tablas: cuenta como código compartido.
     [ -n "$mb" ] && g diff -U0 "$mb" -- package.json 2>/dev/null | grep -qE '^[+-][[:space:]]*"@bnexchile/data-table"' && echo package.json
   } | sort -u)"

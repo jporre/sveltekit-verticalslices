@@ -172,6 +172,16 @@ echo a >"$tb/src/routes/ops/consulta.server.ts"
 : >"$BC_LOG"; correr bash "$B" "$tb"
 check "columnas o consulta de una tabla: corre la prueba de la pantalla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/ops/ops.e2e.ts$' "$BC_LOG"; echo $?)"
 git -C "$tb" clean -qfd
+mkdir -p "$tb/src/routes/ops/exportar" "$tb/src/routes/api/export"
+echo a >"$tb/src/routes/ops/exportar/+server.ts"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "solo la ruta de exportación: corre la prueba de la pantalla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/ops/ops.e2e.ts$' "$BC_LOG"; echo $?)"
+git -C "$tb" clean -qfd
+mkdir -p "$tb/src/routes/api/export"
+echo a >"$tb/src/routes/api/export/+server.ts"
+correr bash "$B" "$tb"
+check "un +server.ts bajo api no es interfaz" "$([ "$rc" = 0 ] && es 'motivo=sin-interfaz$'; echo $?)"
+git -C "$tb" clean -qfd
 sed 's/1\.0\.0/1.1.0/' "$tb/package.json" >"$tb/p" && mv "$tb/p" "$tb/package.json"
 : >"$BC_LOG"; correr bash "$B" "$tb"
 check "otra versión del paquete: corre las pruebas de tabla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q 'ops.e2e.ts' "$BC_LOG"; echo $?)"

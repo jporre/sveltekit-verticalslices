@@ -78,10 +78,10 @@ export const get_pantalla_tipos = query(async () => {
 export const get_tipos = query(tableSchema(config), async (q) =>
 	consulta.catalogo(await quien(), q, LIMITES)
 );
-export const get_totales_tipos = query(totalsSchema(config), async (q) =>
+export const get_totales = query(totalsSchema(config), async (q) =>
 	consulta.totales(await quien(), q)
 );
-export const get_opciones_tipos = query(optionsSchema(config), async (q) =>
+export const get_opciones = query(optionsSchema(config), async (q) =>
 	consulta.opciones(await quien(), q)
 );
 export const get_version_tipos = query(async () => consulta.version(await quien()));
@@ -172,10 +172,10 @@ decidido: 2026-01-15
 	import Region from '#lib/components/Region.svelte';
 	import { columnas } from './columnas.ts';
 	import {
-		get_opciones_tipos,
+		get_opciones,
 		get_pantalla_tipos,
 		get_tipos,
-		get_totales_tipos,
+		get_totales,
 		get_version_tipos
 	} from './data.remote.ts';
 
@@ -192,8 +192,8 @@ decidido: 2026-01-15
 		title="Tipos de documento"
 		columns={columnas}
 		query={get_tipos}
-		totals={get_totales_tipos}
-		options={get_opciones_tipos}
+		totals={get_totales}
+		options={get_opciones}
 		execution={{ mode: 'client', ...pantalla.limites }}
 		version={version.current}
 	/>
@@ -208,7 +208,7 @@ Prueba adicional en `<feature>.e2e.ts`: la exploración no pide filas de nuevo. 
 test('tipos: explora el conjunto completo sin pedir filas de nuevo', async ({ page, loginAs }) => {
 	let pedidas = 0;
 	page.on('request', (r) => {
-		if (/\/(get_tipos|get_totales_tipos|get_opciones_tipos)$/.test(new URL(r.url()).pathname))
+		if (/\/(get_tipos|get_totales|get_opciones)$/.test(new URL(r.url()).pathname))
 			pedidas++;
 	});
 	await loginAs('ana@demo.cl');

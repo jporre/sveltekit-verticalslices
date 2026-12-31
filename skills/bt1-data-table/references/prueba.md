@@ -146,7 +146,10 @@ test('operaciones: otra organización no ve los datos', async ({ page, loginAs, 
 
 Adapta los rótulos a las columnas de la pantalla y quita los pasos de lo que no tiene (selección, ficha, filtro propio, medidas).
 
-- Si dos organizaciones repiten números, busca en el segundo usuario un dato que solo exista en la primera.
+- Sin ficha no hay `data-dt-open`: pon la clave como primera columna, usa `const controles = (page: Page) => filas(page).locator('td:first-child');` y quita los pasos de la ficha y `?ficha=`.
+- Sin medidas no hay resumen (`dt`): el total se lee del estado (`24 registros`; con criterios, `1 de 24 registros`) y no se usa `medida`.
+- Si dos organizaciones repiten claves, busca un dato que solo exista en una de ellas, desde el usuario de la otra. Comprueba primero que su dueño sí lo encuentra.
+- Un filtro `boolean` abre radios `Todos`, `Sí` y `No`: elige por nombre.
 - Sin segundo usuario de prueba, omite la última prueba y dilo en el informe: el aislamiento queda sin comprobar.
 - Con menos de 20 filas de prueba, la paginación no se comprueba: crea los datos.
 - Cero pruebas ejecutadas es una falla.

@@ -76,7 +76,7 @@ El token va en la variable de entorno `NODE_AUTH_TOKEN`. Nunca lo escribas en un
 [ -n "${NODE_AUTH_TOKEN:-}" ] && echo definido || echo falta
 ```
 
-Instala con el gestor del proyecto (`pnpm add`, `npm install`, `bun add` o `yarn add`) `@bnexchile/data-table` y, si falta, `zod`. Si el gestor no lee ese `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
+Instala con el gestor del proyecto (`pnpm add`, `npm install`, `bun add` o `yarn add`): `pnpm add @bnexchile/data-table@next zod`. La versión de hoy es la candidata `1.0.0-rc.1`, publicada con la etiqueta `next`; cuando salga la 1.0.0, instala sin etiqueta. Si el gestor no lee ese `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
 
 Si falta el token o el registro responde 401, 403 o 404, informa el bloqueo con el error exacto. No copies el componente al proyecto ni instales un sustituto. Puedes dejar el resto generado y decir que no está comprobado.
 

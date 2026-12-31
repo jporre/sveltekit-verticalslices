@@ -186,7 +186,7 @@ Reglas completas (caché, single-flight, `query.batch`, `query.live`, producció
 3. `$derived` para lo calculado, `$state` para lo editable. `$effect` es la salida de emergencia: nunca trae datos ni copia un estado en otro.
 4. Los errores de un `command` o de un envío se capturan en el handler del evento. Un boundary no captura errores de event handlers.
 5. Filtro, pestaña, página y selección son `$state` de la página y viajan como argumentos de la query. No se sincronizan con la URL: nada de `page.url.searchParams`, `goto('?filtro=…')` ni `$effect` que copie estado a la dirección.
-6. Una pantalla con tabla, o que lista, filtra o exporta registros en una, usa `@bnexchile/data-table` por medio del skill `bt1-data-table`. No armes la tabla a mano. Si la skill no genera lo que se pide (kanban, agrupación, edición en celda), dilo: no lo simules.
+6. Una pantalla con tabla, o que lista, filtra o exporta registros en una, usa `@bnexchile/data-table` por medio del skill `bt1-data-table`. No armes la tabla a mano. Si la skill no genera lo que se pide (kanban, tarjetas, vistas guardadas), dilo: no lo simules.
 
 ## Colocation
 

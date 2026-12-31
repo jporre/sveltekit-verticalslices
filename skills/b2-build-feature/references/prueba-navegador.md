@@ -16,7 +16,7 @@ bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --pr 123                     # ad
 
 | `motivo` | Qué hacer |
 | --- | --- |
-| `sin-interfaz` | El cambio no toca `.svelte`, `*.remote.ts`, `columnas.ts`, `consulta.server.ts` ni la versión de `@bnexchile/data-table`. No hay nada que probar; la línea queda en `pass`. |
+| `sin-interfaz` | El cambio no toca `.svelte`, `*.remote.ts`, `columnas.ts`, `consulta.server.ts`, el `+server.ts` de una carpeta `export*` o `descarg*` ni la versión de `@bnexchile/data-table`. No hay nada que probar; la línea queda en `pass`. |
 | `sin-pruebas-ejecutadas` | Todas las pruebas quedaron saltadas. Quita el `skip` o el `fixme`. |
 | `sin-spec` | Una carpeta de ruta tocada no tiene `*.e2e.ts`, ni propia ni de su feature. Escríbela. |
 | `sin-pantallas` | Solo cambió código compartido (`src/lib`) y el repo todavía no tiene ninguna prueba. La línea queda en `pass`. |

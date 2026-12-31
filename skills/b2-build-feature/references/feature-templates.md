@@ -65,7 +65,7 @@ export const get_clientes = query(filtro, async ({ buscar, estado, pagina }) => 
 
 ### Exportar una tabla
 
-`bt1-data-table` no tiene plantilla de exportación. El contrato del paquete es una descarga binaria: la propiedad `exporter` de `<DataTable>` hace un `fetch` a una ruta `+server.ts` propia, no a una remote function. Esa ruta valida con `exportSchema(config)`, exige el permiso de exportar, toma la organización de la sesión, aplica el límite de filas y responde con `xlsxResponse` de `@bnexchile/data-table/server`. La revisión de PR rechaza lo contrario (`tabla-descarga-sin-autorizacion`). No armes el archivo en el navegador.
+`bt1-data-table` genera la exportación cuando el pedido la pide: sigue [`exportacion.md`](../../bt1-data-table/references/exportacion.md). El contrato del paquete es una descarga binaria: la propiedad `exporter` de `<DataTable>` hace un `fetch` a una ruta `+server.ts` propia, no a una remote function. Esa ruta valida con `exportSchema(config)`, exige el permiso de exportar, toma la organización de la sesión, aplica el límite de filas y responde con `xlsxResponse` de `@bnexchile/data-table/server`. La revisión de PR rechaza lo contrario (`tabla-descarga-sin-autorizacion`). No armes el archivo en el navegador.
 
 ## 2. Detalle en un diálogo
 

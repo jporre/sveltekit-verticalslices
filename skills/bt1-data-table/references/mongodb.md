@@ -4,16 +4,18 @@ Los nombres de campo salen de la lista `CAMPOS` y los valores van siempre dentro
 
 ## Datos que la consulta necesita
 
-- **Copia plegada** de cada campo de texto que se busca o filtra con `text`: `plegado.<campo>`, escrita con `fold()` de `@bnexchile/data-table/server` en cada alta y edición.
+- **Copia plegada** de cada campo de `TEXTOS` (los que se buscan, se filtran con `text` o buscan entre sus opciones, como `estado`): `plegado.<campo>`, escrita con `fold()` de `@bnexchile/data-table/server` en cada alta y edición.
 - **Orden ascendente de un campo anulable**: un campo booleano de apoyo (`sinMonto: monto === null`), para dejar los nulos al final.
 
 Si los documentos no los tienen, cambia el código que los escribe y entrega un script que complete los existentes. No lo ejecutes contra datos de producción: eso lo decide el dueño.
 
 ```ts
-for await (const doc of operaciones.find({ plegado: { $exists: false } })) {
+const TEXTOS = ['numero', 'cliente', 'estado']; // los mismos de consulta.server.ts
+const faltantes = { $or: TEXTOS.map((k) => ({ [`plegado.${k}`]: { $exists: false } })) };
+for await (const doc of operaciones.find(faltantes)) {
 	await operaciones.updateOne(
 		{ _id: doc._id },
-		{ $set: { plegado: { numero: fold(doc.numero), cliente: fold(doc.cliente) } } }
+		{ $set: { plegado: Object.fromEntries(TEXTOS.map((k) => [k, fold(String(doc[k] ?? ''))])) } }
 	);
 }
 ```
@@ -55,6 +57,8 @@ const ANULABLES: Record<string, string> = { monto: 'sinMonto' };
 const DECIMALES: Record<string, number> = { monto: 0 };
 const DECIMAL128: string[] = [];
 const FECHAS = ['fecha'];
+// Las columnas `datetime` conservan la hora; las `date` salen como día civil.
+const INSTANTES: string[] = columnas.flatMap((c) => (c.type === 'datetime' ? [c.key] : []));
 const BUSCABLES = columnas.flatMap((c) => (c.searchable ? [c.key] : []));
 const INTERCALACION = { locale: 'es' };
 const OPCIONES_POR_PAGINA = 50;
@@ -106,7 +110,7 @@ function filtro(quien: Quien, q: Partial<Criteria<Alcance>> = {}): Document {
 	const { scope, search, filters = [] } = q;
 	const y: Document[] = [{ organizacionId: { $eq: quien.org } }];
 	if (scope?.misAsignaciones) y.push({ responsableId: { $eq: quien.id } });
-	if (search) y.push({ $or: BUSCABLES.map((k) => ({ [plegado(k)]: como(search) })) });
+	if (search && BUSCABLES.length) y.push({ $or: BUSCABLES.map((k) => ({ [plegado(k)]: como(search) })) });
 	y.push(...filters.map(condicion));
 	return { $and: y };
 }
@@ -134,7 +138,9 @@ function aFila(doc: Document): Operacion {
 			v instanceof Decimal128
 				? Number(v.toString())
 				: v instanceof Date
-					? civilDay(v, ZONA)
+					? INSTANTES.includes(k)
+						? v.toISOString()
+						: civilDay(v, ZONA)
 					: v;
 	}
 	return fila as Operacion;
@@ -271,7 +277,7 @@ Ajustes según los documentos:
 - Con `_id` en `ObjectId`, la fila es `id: string` y `get_operacion` valida `z.object({ id: z.string() })`.
 - Con `_id` numérico o de texto, `aIds` convierte a ese tipo y descarta lo que no calza.
 - Montos en `Decimal128`: agrégalos a `DECIMAL128`.
-- `FECHAS` son los campos guardados como `Date`. Si guardan un día civil a medianoche UTC, usa la zona `'UTC'` para ellos en `condicion` y `aFila`. Si el día está guardado como texto `yyyy-MM-dd`, quítalo de `FECHAS`.
+- `FECHAS` son los campos guardados como `Date`. `aFila` entrega una columna `date` como día civil y una `datetime` como instante ISO, con su hora. Si guardan un día civil a medianoche UTC, usa la zona `'UTC'` para ellos en `condicion` y `aFila`. Si el día está guardado como texto `yyyy-MM-dd`, quítalo de `FECHAS`.
 
 ## Acción sobre la selección
 

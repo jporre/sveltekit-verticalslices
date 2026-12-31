@@ -53,9 +53,10 @@ El token es de solo lectura y vive en la variable de entorno `NODE_AUTH_TOKEN`. 
 Instala:
 
 ```bash
-pnpm add @bnexchile/data-table      # o: npm install @bnexchile/data-table
-pnpm add zod@^4.6.0                 # solo si zod no está en package.json
+pnpm add @bnexchile/data-table@next zod      # o: npm install @bnexchile/data-table@next zod
 ```
+
+La versión de hoy es la candidata `1.0.0-rc.1`, publicada con la etiqueta `next`. Cuando salga la 1.0.0, instala sin etiqueta.
 
 Mientras el paquete no esté publicado, o el registro responda 401, 403 o 404, instala desde un archivo `.tgz` generado en el repositorio de la librería:
 
@@ -94,7 +95,7 @@ Declara el interruptor en `src/env.ts` como variable pública de texto, con `def
 // src/env.ts
 import { defineEnvVars } from '@sveltejs/kit/env';
 
-export const env = defineEnvVars({
+export const variables = defineEnvVars({
 	PUBLIC_TABLA_NUEVA_OPERACIONES: { public: true, schema: (valor) => valor ?? 'false' }
 });
 ```
@@ -175,8 +176,10 @@ const q = {
 	page: { index: 0, size: 50 },
 	measures: []
 };
-const nueva = await consulta.pagina(organizacion, q);
-const { filteredTotal } = await consulta.totales(organizacion, q);
+// La organización y la persona con que se compara.
+const quien = { org: organizacion, id: usuario };
+const nueva = await consulta.pagina(quien, q);
+const { filteredTotal } = await consulta.totales(quien, q);
 
 assert.equal(filteredTotal, antigua.total);
 assert.deepEqual(nueva.rows, antigua.rows);
@@ -217,12 +220,16 @@ Durante el piloto, las dos rutas responden por su dirección directa. El interru
 
 ### 8. Retirar la pantalla anterior
 
-Cuando el piloto termine sin incidentes:
+Cuando el piloto termine sin incidentes, haz todo este paso en un solo commit de retiro. Antes, anota `git rev-parse HEAD`: es el `<base>` de las comprobaciones.
 
-1. Borra en un commit propio la carpeta `src/routes/<feature>/`, sus funciones remotas y su consulta, si ya no tienen consumidores. Busca consumidores con `grep -rn "<feature>/data.remote\|<feature>/consulta" src`.
+1. Borra la carpeta `src/routes/<feature>/`, sus funciones remotas y su consulta, si ya no tienen consumidores. Busca consumidores con `grep -rn "<feature>/data.remote\|<feature>/consulta" src`.
 2. Mueve la carpeta nueva a la ruta de siempre: `git mv src/routes/<feature>-tabla src/routes/<feature>`. Cambia el enlace para que apunte de nuevo a `/<feature>`.
-3. Quita el interruptor de `src/env.ts` y del enlace.
-4. Corre las tres comprobaciones del paso 6.
+3. Dentro de la carpeta movida:
+   - Reemplaza `/<feature>-tabla` por `/<feature>` en sus archivos (`page.goto` de la prueba, `fetch('/<feature>-tabla/exportar')` de la pantalla). Encuéntralos con `grep -rn "<feature>-tabla" src/routes/<feature>`.
+   - Renombra la prueba: `git mv src/routes/<feature>/<feature>-tabla.e2e.ts src/routes/<feature>/<feature>.e2e.ts`.
+   - Borra la prueba de comparación del paso 5: `git rm src/routes/<feature>/comparar.test.ts`.
+4. Quita el interruptor de `src/env.ts` y del enlace.
+5. Corre las tres comprobaciones del paso 6.
 
 Comprobación: `grep -rn "<table\|Table.Root\|@tanstack/svelte-table" src` no encuentra la tabla anterior.
 
@@ -237,13 +244,20 @@ Revierte en orden inverso. Cada etapa dice qué ve la persona.
 | Paso 8 (anterior ya retirada) | Commit de retiro | `git revert --no-edit <sha-del-commit-de-retiro>` y luego `git push` | La pantalla anterior vuelve con su código y sus funciones remotas. Si hubo datos en la base, no cambian: la pantalla anterior los lee como antes. |
 | Desinstalar el paquete | Dependencia | `pnpm remove @bnexchile/data-table` (o `npm uninstall @bnexchile/data-table`) | Ninguno si ya no hay pantalla que lo use. Quita también las dos líneas `@bnexchile` del `.npmrc` solo si esta migración las agregó. Quita las dos opciones de `vite.config.ts` solo si esta migración las agregó y ninguna otra pantalla las usa. |
 
-Después de revertir, corre `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` y `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` en la aplicación. Ambos tienen que pasar con el código anterior.
+Después de un `git revert`, comprueba en la aplicación que el código volvió a ser el anterior. `<base>` es el commit anterior al que revertiste (`<sha-del-commit>~1`):
+
+```bash
+bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" <base>   # SLICE_CHECK ok
+CI_BASE=<base> bash "$PLUGIN_ROOT/scripts/browser-check.sh" .               # BROWSER_CHECK=pass specs=0 ... motivo=sin-interfaz
+```
+
+En una reversión de emergencia ese es el resultado esperado: no hay diferencia contra `<base>`. No significa que la pantalla se probó en un navegador; la pantalla anterior no tiene esa prueba. Ábrela y confirma que carga. Si hubo otros commits después del que revertiste, las dos comprobaciones también los revisan. No las corras sin `<base>`: comparan contra la rama principal, y la pantalla anterior, con `<table>` y sin prueba de navegador, no las pasa.
 
 ### Preferencias guardadas
 
-La tabla guarda en el navegador de cada persona el orden y la visibilidad de sus columnas, con la clave `dt:<id>`, donde `<id>` es el valor de `id` de `<DataTable>`. La receta no borra ni convierte las preferencias de la pantalla anterior, que usa su propio almacenamiento:
+La tabla guarda en el navegador de cada persona el orden, la visibilidad, el ancho y la agrupación de sus columnas, con la clave `dt:<id>`, donde `<id>` es el valor de `id` de `<DataTable>`. La receta no borra ni convierte las preferencias de la pantalla anterior, que usa su propio almacenamiento:
 
 - Al encender el interruptor, la pantalla nueva empieza con sus valores por defecto, porque su `id` es nuevo.
 - Al apagar el interruptor, la pantalla anterior vuelve a leer sus preferencias sin cambios.
 - Las claves `dt:<id>` quedan en el navegador. No afectan a la pantalla anterior ni hace falta borrarlas. Si una persona necesita volver a los valores por defecto de la pantalla nueva, borra la clave `dt:operaciones.tabla` desde las herramientas del navegador.
-- Las preferencias guardan solo orden y visibilidad de columnas, nunca filas.
+- Las preferencias guardan solo orden, visibilidad, ancho y agrupación de columnas, nunca filas.

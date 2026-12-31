@@ -262,4 +262,6 @@ Las pantallas con tabla usan el paquete `@bnexchile/data-table`, que el skill `b
 | 4.0.x | 1.0.x (candidata `1.0.0-rc.1`) | 5.63 o superior | 3.7 o superior | 4.6 o superior | PostgreSQL 18 con `drizzle-orm`, o MongoDB 8 |
 | 3.x | No usa el paquete: las tablas se copian con TanStack | 5.63 o superior | 3.7 o superior | No aplica | No aplica |
 
+Mientras la 1.0.0 no se publique, la candidata se instala con la etiqueta `next` (`pnpm add @bnexchile/data-table@next zod`); después, sin etiqueta.
+
 El plugin 4.0.x cambia la forma de construir tablas. `check-slice.sh` rechaza una tabla hecha a mano o copiada. Un repo con tablas propias migra con la [receta de migración](skills/bt1-data-table/references/migracion.md), que incluye los pasos y la reversión de cada etapa.

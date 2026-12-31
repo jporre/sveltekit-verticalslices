@@ -30,9 +30,9 @@ async function abrir(page: Page, loginAs: (email: string) => Promise<void>, emai
 
 async function filtrar(page: Page, rotulo: string) {
 	await tabla(page)
-		.getByRole('button', { name: new RegExp(`^Filtrar ${rotulo}`) })
+		.getByRole('button', { name: `Filtrar ${rotulo}`, exact: true })
 		.click();
-	return page.getByRole('dialog', { name: `Filtrar ${rotulo}` });
+	return page.getByRole('dialog', { name: `Filtrar ${rotulo}`, exact: true });
 }
 
 test('operaciones: pagina y ordena sin cambiar el total ni la suma', async ({ page, loginAs }) => {

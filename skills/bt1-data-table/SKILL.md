@@ -115,10 +115,12 @@ Reglas que no se negocian:
 
 ### 6. Comprobar
 
-1. Tipos: el chequeo del proyecto (`svelte-check`) sin errores.
+1. Formato y tipos: formatea los archivos generados con el formateador del proyecto, si tiene, y deja su chequeo (`svelte-check`) sin errores.
 2. `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` si el repo no tiene `playwright.config.*`, `e2e/fixtures.ts` o `Region.svelte`.
 3. Navegador real: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` hasta `BROWSER_CHECK=pass`. `specs=0` o cero pruebas ejecutadas es una falla, no un éxito.
 4. `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` hasta `SLICE_CHECK ok`.
+
+En un monorepo, el `.` de `browser-check.sh` es la carpeta de la aplicación (la que tiene `package.json`), y `check-slice.sh` se corre desde esa carpeta.
 
 ```bash
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"

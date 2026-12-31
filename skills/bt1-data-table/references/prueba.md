@@ -104,6 +104,31 @@ test('operaciones: busca, filtra y abre el detalle', async ({ page, loginAs }) =
 	await pantallaSana(page);
 });
 
+test('operaciones: encuentra una de otra página, abre su detalle y vuelve', async ({
+	page,
+	loginAs
+}) => {
+	await abrir(page, loginAs, USUARIO);
+	const primera = await controles(page).first().innerText();
+	await tabla(page).getByRole('button', { name: 'Página siguiente' }).click();
+	await expect(controles(page).first()).not.toHaveText(primera);
+	await listo(page);
+	const lejana = await controles(page).first().innerText();
+	await tabla(page).getByRole('button', { name: 'Página anterior' }).click();
+	await expect(controles(page).first()).toHaveText(primera);
+	await expect(tabla(page).getByRole('button', { name: lejana, exact: true })).toHaveCount(0);
+
+	await tabla(page).getByRole('searchbox', { name: 'Buscar' }).fill(lejana);
+	await expect(controles(page)).toHaveText([lejana]);
+	await controles(page).first().click();
+	const ficha = page.getByRole('dialog', { name: 'Detalle' });
+	await expect(ficha).toContainText(lejana);
+	await ficha.getByRole('button', { name: 'Cerrar' }).click();
+	await expect(ficha).toBeHidden();
+	await expect(controles(page)).toHaveText([lejana]);
+	await pantallaSana(page);
+});
+
 test('operaciones: otra organización no ve los datos', async ({ page, loginAs, erroresPagina }) => {
 	await abrir(page, loginAs, USUARIO);
 	const numero = await controles(page).first().innerText();

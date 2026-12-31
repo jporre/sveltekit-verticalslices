@@ -146,6 +146,23 @@ check "--crear deja config, fixtures, Region y el ignore de test-results" "$([ "
 correr bash "$B" "$r" --crear
 check "--crear no pisa lo que existe" "$([ "$rc" = 0 ] && es 'ya-existe'; echo $?)"
 
+m="$TMP/mono"
+git init -q -b main "$m"
+mkdir -p "$m/.b-pipeline" "$m/apps/uno/src/routes/pedidos"
+cp "$r/doble.sh" "$m/apps/uno/doble.sh"
+printf '{ "browser_check": "./doble.sh" }\n' >"$m/.b-pipeline/project.json"
+printf '{ "name": "mono" }\n' >"$m/package.json"
+printf '{ "name": "uno" }\n' >"$m/apps/uno/package.json"
+commit "$m" base
+git -C "$m" checkout -q -b feat/x
+echo a >"$m/apps/uno/src/routes/pedidos/+page.svelte"
+echo a >"$m/apps/uno/src/routes/pedidos/pedidos.e2e.ts"
+commit "$m" pantalla
+: >"$BC_LOG"; correr bash "$B" "$m/apps/uno"
+check "monorepo: corre las pruebas de la app indicada" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/pedidos/pedidos.e2e.ts$' "$BC_LOG"; echo $?)"
+correr bash "$B" "$m/apps/uno" --crear
+check "monorepo: --crear deja los archivos en la app" "$([ "$rc" = 0 ] && [ -f "$m/apps/uno/playwright.config.ts" ] && [ -f "$m/apps/uno/e2e/fixtures.ts" ] && [ ! -e "$m/playwright.config.ts" ]; echo $?)"
+
 correr bash "$B" "$TMP"
 check "fuera de un repo git: exit 2" "$([ "$rc" = 2 ] && es 'motivo=no-es-repo-git$'; echo $?)"
 

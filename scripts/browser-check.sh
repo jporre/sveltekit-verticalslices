@@ -4,6 +4,7 @@
 # El plugin no trae pruebas propias: corre las del repo con Playwright (bash 3.2).
 #
 # Uso:  browser-check.sh [dir] [spec.e2e.ts ...] [--pr <N>]
+#       En un monorepo [dir] es la carpeta de la app (la que tiene package.json).
 #       browser-check.sh [dir] --crear     crea playwright.config.ts, e2e/fixtures.ts y
 #                                          src/lib/components/Region.svelte desde templates/ si faltan,
 #                                          y agrega /test-results/ a .gitignore
@@ -70,8 +71,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-cd "${dir:-.}" 2>/dev/null && root="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$root" \
+cd "${dir:-.}" 2>/dev/null && repo="$(git rev-parse --show-toplevel 2>/dev/null)" \
   || terminar fail 0 - no-es-repo-git 2
+# En un monorepo el proyecto es la app: la primera carpeta con package.json hacia arriba.
+root="$(pwd -P)"
+while [ "$root" != "$repo" ] && [ ! -f "$root/package.json" ]; do root="$(dirname "$root")"; done
+cd "$root" || terminar fail 0 - no-es-repo-git 2
 i=0
 while [ "$i" -lt "${#specs[@]}" ]; do
   s="${specs[$i]}"
@@ -119,7 +124,7 @@ if [ "${#specs[@]}" -eq 0 ]; then
   fi
   if [ -z "$base" ] && [ "$sha" != sin-commits ]; then terminar fail 0 - sin-base 2; fi
   tocados="$({
-    [ -n "$base" ] && g diff --name-only --diff-filter=d "$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")" 2>/dev/null
+    [ -n "$base" ] && g diff --name-only --relative --diff-filter=d "$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")" 2>/dev/null
     g ls-files --others --exclude-standard
   } | grep -E '^src/.*(\.svelte|\.remote\.ts)$' | sort -u)"
   [ -n "$tocados" ] || terminar pass 0 - sin-interfaz

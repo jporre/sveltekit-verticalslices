@@ -3,6 +3,7 @@
 # de forma MECÁNICA (lo que el juicio LLM no necesita mirar). Corre sobre el diff.
 #
 # Uso: bash check-slice.sh [base-ref]
+#   En un monorepo, desde la carpeta de la app (la que tiene src/); revisa solo esa app.
 #   base-ref  rama/commit base a comparar (default: rama default del repo via
 #             bp_default_branch). Compara el working tree contra el merge-base, así cubre tanto cambios
 #             ya commiteados en la rama como cambios sin commitear (antes del commit).
@@ -39,7 +40,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${CLAUDE_PLUGIN_ROOT:-$SCRIPT_DIR/../../..}/scripts/lib.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ERROR: no es un repo git" >&2; exit 2; }
-cd "$REPO_ROOT"
+# En un monorepo se corre desde la carpeta de la app: ahí está src/ y las rutas son relativas a ella.
+[ -d src ] || cd "$REPO_ROOT"
 
 BASE="${1:-}"
 if [ -z "$BASE" ]; then
@@ -52,7 +54,7 @@ MB="$(git merge-base "$BASE" HEAD 2>/dev/null)" || { echo "ERROR: base-ref invá
 # name-status del working tree vs merge-base: A=added, M=modified, D=deleted, R=renamed.
 # git diff NO lista archivos untracked (nuevos sin `git add`); los sumamos como A
 # para que el check funcione tanto antes del commit (b2) como sobre commits (b6).
-CHANGED="$(git -c core.quotePath=false diff --name-status "$MB")"
+CHANGED="$(git -c core.quotePath=false diff --relative --name-status "$MB")"
 TAB="$(printf '\t')"
 UNTRACKED="$(git -c core.quotePath=false ls-files --others --exclude-standard | sed "s/^/A${TAB}/")"
 [ -n "$UNTRACKED" ] && CHANGED="${CHANGED:+$CHANGED
@@ -83,7 +85,7 @@ while IFS=$'\t' read -r status path rest; do
   case "$path" in
     src/*.svelte|src/*.ts)
       if [ -f "$path" ]; then
-        added="$({ git diff -M "$MB" -- ${old:+"$old"} "$path" | grep -E '^\+[^+]'; git ls-files --error-unmatch "$path" >/dev/null 2>&1 || sed 's/^/+ /' "$path"; } || true)"
+        added="$({ git diff --relative -M "$MB" -- ${old:+"$old"} "$path" | grep -E '^\+[^+]'; git ls-files --error-unmatch "$path" >/dev/null 2>&1 || sed 's/^/+ /' "$path"; } || true)"
       fi ;;
   esac
 

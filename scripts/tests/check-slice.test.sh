@@ -135,6 +135,12 @@ printf 'export const get_x = async () => [3, 1].filter(Boolean).sort()\n' >"$r/s
 correr
 check "filtrar y ordenar en un remote: aviso SQL-first" "$([ "$rc" = 0 ] && tiene 'WARNING:   \.filter/\.reduce/\.sort'; echo $?)"
 
+limpio
+mkdir -p "$r/apps/uno/src/routes/pedidos"
+echo 'export const load = () => ({})' >"$r/apps/uno/src/routes/pedidos/+page.server.ts"
+r="$r/apps/uno" correr
+check "monorepo: desde la app revisa sus archivos" "$([ "$rc" = 1 ] && tiene 'VIOLATION: \+page.server.ts NUEVO' && tiene 'VIOLATION: load\(\)'; echo $?)"
+
 echo ""
 echo "check-slice.test: ok=$ok fails=$fails"
 [ "$fails" = 0 ]

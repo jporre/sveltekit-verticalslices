@@ -197,7 +197,9 @@ test('operaciones: agrupa por estado y abre un grupo', async ({ page, loginAs })
 	await expect(controles(page).first()).toBeVisible();
 	await expect(medida(page, 'Registros')).toHaveText(total);
 
-	await tabla(page).getByRole('button', { name: 'Quitar Estado de la agrupación' }).click();
+	await tabla(page).getByRole('button', { name: /^Agrupar/ }).click();
+	await panel.getByRole('button', { name: 'Quitar Estado de la agrupación' }).click();
+	await page.keyboard.press('Escape');
 	await expect(tabla(page).locator('tbody tr.group')).toHaveCount(0);
 	await pantallaSana(page);
 });

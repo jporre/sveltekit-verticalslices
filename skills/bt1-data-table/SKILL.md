@@ -128,6 +128,17 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT
 
 En el informe final: versión instalada del paquete, motor, ruta, commit, modo elegido con su motivo y el resultado real de cada comprobación.
 
+## Evaluaciones
+
+`evals/evals.json` tiene ocho casos para medir la skill; no forman parte de los pasos para generar una pantalla. Cada caso trae el pedido, la aplicación de ejemplo del repositorio de `@bnexchile/data-table` (`app`: `apps/postgres` o `apps/mongo`), la carpeta que debe crear (`route`) y criterios que comprueba un script.
+
+1. En una copia de ese repositorio, quita `src/routes/(generadas)` de la aplicación y confirma el cambio: así la skill no copia una pantalla ya hecha.
+2. Ejecuta el `prompt` del caso en esa aplicación.
+3. `bash "$PLUGIN_ROOT/skills/bt1-data-table/evals/check.sh" <caso> <carpeta-de-la-aplicación>`: pasa con `EVAL=pass`. Si la pantalla ya quedó confirmada, antepón `EVAL_BASE=<commit anterior>`.
+4. Las pantallas se prueban además con `browser-check.sh`.
+
+`bash "$PLUGIN_ROOT/skills/bt1-data-table/evals/check.sh" --formato` valida el archivo, y `bash scripts/tests/evals.test.sh` prueba el script.
+
 ## Referencias
 
 | Archivo | Cuándo leerlo |

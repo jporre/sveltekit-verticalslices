@@ -8,6 +8,7 @@
 
 ### Agregado
 
+- bt1: ocho casos de evaluación (`skills/bt1-data-table/evals/evals.json`) con criterios que comprueba `evals/check.sh`, y validación del formato con `check.sh --formato`.
 - b6: cuatro reglas mecánicas para pantallas con `@bnexchile/data-table` (`scripts/table-rules.sh`): orden o filtro en el navegador, suma en JavaScript, descarga sin autorización y modo `client` sin evidencia. Con `TABLE_RULES=fail` el PR no se aprueba. Una línea `BROWSER_CHECK=pass` con `specs=0` ya no acredita una pantalla.
 
 ## [3.0.0] — 2026-12-29

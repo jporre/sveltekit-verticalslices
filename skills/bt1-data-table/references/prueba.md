@@ -155,3 +155,65 @@ Adapta los rótulos a las columnas de la pantalla y quita los pasos de lo que no
 - Cero pruebas ejecutadas es una falla.
 
 Para una pantalla en modo `client`, agrega la prueba de `modo.md`.
+
+## Agrupación, exportación y edición
+
+Un caso por función que la pantalla tenga. Los selectores son por rol y por los textos del paquete.
+
+```ts
+test('operaciones: agrupa por estado y abre un grupo', async ({ page, loginAs }) => {
+	await abrir(page, loginAs, USUARIO);
+	const total = await medida(page, 'Registros').innerText();
+	await tabla(page).getByRole('button', { name: /^Agrupar/ }).click();
+	const panel = page.getByRole('dialog', { name: 'Agrupar' });
+	await panel.getByLabel('Agregar campo').selectOption({ label: 'Estado' });
+	await page.keyboard.press('Escape');
+
+	const grupo = tabla(page).getByRole('button', { name: /^Estado: / }).first();
+	await expect(grupo).toHaveAttribute('aria-expanded', 'false');
+	await expect(tabla(page).locator('tbody tr.group').first()).toContainText('Suma');
+	await expect(controles(page)).toHaveCount(0);
+	await grupo.click();
+	await expect(grupo).toHaveAttribute('aria-expanded', 'true');
+	await expect(controles(page).first()).toBeVisible();
+	await expect(medida(page, 'Registros')).toHaveText(total);
+
+	await tabla(page).getByRole('button', { name: 'Quitar Estado de la agrupación' }).click();
+	await expect(tabla(page).locator('tbody tr.group')).toHaveCount(0);
+	await pantallaSana(page);
+});
+
+test('operaciones: exporta las coincidencias a Excel', async ({ page, loginAs }) => {
+	await abrir(page, loginAs, USUARIO);
+	const total = await medida(page, 'Registros').innerText();
+	await tabla(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+	const dialogo = page.getByRole('dialog', { name: 'Exportar' });
+	await expect(dialogo.getByText(`Filas a exportar: ${total}`, { exact: true })).toBeVisible();
+	const espera = page.waitForEvent('download');
+	await dialogo.getByRole('button', { name: 'Descargar' }).click();
+	expect((await espera).suggestedFilename()).toBe('operaciones.xlsx');
+	await expect(dialogo.getByRole('status')).toHaveText(`Se exportaron ${total} filas.`);
+	await pantallaSana(page);
+});
+
+test('operaciones: corrige un monto en la celda y queda guardado', async ({ page, loginAs }) => {
+	await abrir(page, loginAs, USUARIO);
+	const boton = tabla(page).getByRole('button', { name: /^Editar Monto de / }).first();
+	const rotulo = (await boton.getAttribute('aria-label'))!.replace('Editar ', '');
+	await boton.click();
+	const campo = page.getByRole('textbox', { name: rotulo });
+	await campo.fill('123456');
+	await campo.press('Enter');
+	await expect(
+		page.getByRole('status').filter({ hasText: `Se guardó ${rotulo}.` })
+	).toBeVisible();
+
+	await page.reload();
+	await pantallaSana(page);
+	await expect(filas(page).filter({ hasText: '123.456' }).first()).toBeVisible();
+});
+```
+
+- Los totales con la suma exportada o agrupada salen del servidor: no los calcules en la prueba a partir de las filas visibles.
+- Exportación y edición tienen su propio permiso: con un segundo usuario que solo lee, comprueba el rechazo (`No tienes permiso para exportar.` o `No tienes permiso para guardar este cambio.`) y vacía `erroresPagina` si hubo un 403. Sin ese usuario, créalo en el seed.
+- La prueba de edición cambia datos de desarrollo: usa un valor reconocible y no dependas de él en otras pruebas.

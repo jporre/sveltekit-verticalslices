@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Cambiado
+
+- b2: toda pantalla con tabla usa `@bnexchile/data-table` por medio de `bt1-data-table`. `check-slice.sh` falla si la pantalla arma o copia su tabla, si ningún `*.remote.ts` valida con `tableSchema` o si no declara su modo. `browser-check.sh` corre la prueba de la pantalla al cambiar `columnas.ts`, `consulta.server.ts` o la versión del paquete, y falla con `motivo=sin-pruebas-ejecutadas` si todas quedan saltadas.
+
 ### Agregado
 
 - b6: cuatro reglas mecánicas para pantallas con `@bnexchile/data-table` (`scripts/table-rules.sh`): orden o filtro en el navegador, suma en JavaScript, descarga sin autorización y modo `client` sin evidencia. Con `TABLE_RULES=fail` el PR no se aprueba. Una línea `BROWSER_CHECK=pass` con `specs=0` ya no acredita una pantalla.

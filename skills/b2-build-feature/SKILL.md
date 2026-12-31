@@ -13,6 +13,8 @@ Una pantalla son DOS archivos en su carpeta de ruta:
 
 El camino: **PostgreSQL arma el resultado → una remote function lo entrega → la página lo lee con `await` dentro de una región**. Un tercer archivo necesita una razón de la tabla de `references/slice-spec.md`. La prueba de navegador (`<feature>.e2e.ts`) va siempre.
 
+**Una pantalla con tabla usa `@bnexchile/data-table` por medio del skill `bt1-data-table`.** Sin excepciones: ni por pocas filas ni por ser de solo lectura. Ese skill agrega `columnas.ts` y `consulta.server.ts`, declara el modo de la tabla con su evidencia y escribe su prueba.
+
 Objetivo: Svelte 5.63+ y SvelteKit 3.7+ (`SK_MAJOR=3`). Un repo en SvelteKit 2 se migra primero, como tarea propia (`npx sv migrate sveltekit-3`); este skill no escribe sintaxis de la versión 2.
 
 **El menor código que funciona.** ¿Hace falta? → ¿lo hace SvelteKit o la plataforma? → ¿una dependencia ya instalada? → ¿una línea? → recién ahí, el mínimo. Sin capas, sin wrappers, sin abstracción de una sola implementación. Disciplina completa: `references/simplicity-ladder.md`.
@@ -26,6 +28,7 @@ Objetivo: Svelte 5.63+ y SvelteKit 3.7+ (`SK_MAJOR=3`). Un repo en SvelteKit 2 s
 | `onMount` o `$effect` que trae datos; `fetch` a un endpoint propio | `{const x = $derived(await get_x(args))}` dentro de `<Region>` |
 | `+server.ts` para consumo interno | Remote function. `+server.ts` solo para webhooks, OAuth, binarios, healthcheck |
 | Seguridad en el layout, en el hook o en el botón oculto | Guard en la primera línea de cada remote function |
+| Tabla hecha a mano (`<table>`, `Table.Root`, TanStack) o componentes de tabla dentro de la aplicación | `<DataTable>` de `@bnexchile/data-table` (skill `bt1-data-table`) |
 | Filtrar, sumar u ordenar filas en JavaScript | La consulta SQL entrega la forma que la pantalla pinta |
 | `await` de datos en el `<script>` de la página | `await` dentro de una `<Region nombre="...">`: su error no bota la pantalla |
 | Refrescar desde el componente después de escribir | El `command` o `form` refresca en la misma respuesta |
@@ -34,6 +37,8 @@ Objetivo: Svelte 5.63+ y SvelteKit 3.7+ (`SK_MAJOR=3`). Un repo en SvelteKit 2 s
 Tu entrenamiento trae Svelte 4, SvelteKit 2 y React. La tabla de reemplazos (`{@const}`, `use:`, `class:`, `$lib`, `$app/stores`, `on:click`, `export let`, `<slot>`, `{#await}`, `pushState`, `invalidateAll`) está en `references/sintaxis-vigente.md`. Léela antes de escribir el primer `.svelte`.
 
 ## La pantalla completa
+
+Este ejemplo es una lista corta sin tabla. Si la pantalla muestra los registros en una tabla, parte de `bt1-data-table`; de aquí solo valen las escrituras, los errores y la autorización.
 
 El flujo de este ejemplo (listar, filtrar, crear, editar, cancelar, eliminar, error controlado y refresco) se probó en un navegador con SvelteKit 3.7.0 y Svelte 5.63.0. Cópialo y cambia los nombres.
 
@@ -181,7 +186,7 @@ Reglas completas (caché, single-flight, `query.batch`, `query.live`, producció
 3. `$derived` para lo calculado, `$state` para lo editable. `$effect` es la salida de emergencia: nunca trae datos ni copia un estado en otro.
 4. Los errores de un `command` o de un envío se capturan en el handler del evento. Un boundary no captura errores de event handlers.
 5. Filtro, pestaña, página y selección son `$state` de la página y viajan como argumentos de la query. No se sincronizan con la URL: nada de `page.url.searchParams`, `goto('?filtro=…')` ni `$effect` que copie estado a la dirección.
-6. Una pantalla que lista, filtra o exporta registros usa el skill `bt1-data-table`. No armes la tabla a mano.
+6. Una pantalla con tabla, o que lista, filtra o exporta registros en una, usa `@bnexchile/data-table` por medio del skill `bt1-data-table`. No armes la tabla a mano. Si la skill no genera lo que se pide (kanban, agrupación, edición en celda), dilo: no lo simules.
 
 ## Colocation
 
@@ -227,7 +232,7 @@ Un worktree se crea con `b1-add-worktree`; un `git worktree add` directo lo bloq
 
 ### 2. Construir
 
-1. **Forma de los datos.** Anota qué muestra la pantalla: columnas, indicadores, detalle. Esa forma es el retorno de la query. Si la tabla no existe, crea el schema Drizzle con sus constraints e índices.
+1. **Forma de los datos.** Anota qué muestra la pantalla: columnas, indicadores, detalle. Esa forma es el retorno de la query. Si la tabla no existe, crea el schema Drizzle con sus constraints e índices. Si la pantalla tiene tabla, carga ahora `Skill b-pipeline:bt1-data-table` y sigue sus pasos para los puntos 2 a 4: elige el modo (`server` por defecto) y déjalo escrito con su evidencia en el bloque `bt1-modo` de `+page.svelte`.
 2. **`data.remote.ts`.** Antes de crear una función, busca una igual y extiéndela: `rg -n 'export const \w*<entidad>' src/routes --glob '*.remote.ts'`. Una función sirve a todas las pantallas que la necesitan.
 3. **`+page.svelte`.** Una `<Region>` por bloque de datos. Si el repo no tiene `src/lib/components/Region.svelte`: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` lo copia junto con la configuración de Playwright.
 4. **`<feature>.e2e.ts`.** El flujo completo de la pantalla: carga sana, cada operación, y sin sesión no hay datos. Plantilla: `references/prueba-navegador.md`.
@@ -265,5 +270,5 @@ Las dos líneas van en el cuerpo del PR. El reporte dice qué se probó.
 | Componente shadcn para cada patrón, tokens | `references/shadcn-ui.md` |
 | Feature de 4 o más pantallas | `references/complex-features.md` |
 | Tentación de agregar una capa o una dependencia | `references/simplicity-ladder.md` |
-| Listado, filtros, export | skill `bt1-data-table` |
+| Toda pantalla con tabla: listado, filtros, totales, export | skill `bt1-data-table` |
 | Permisos por operación | `../b6-pr-review/references/security-checklist.md` |

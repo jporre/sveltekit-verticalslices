@@ -141,6 +141,54 @@ echo 'export const load = () => ({})' >"$r/apps/uno/src/routes/pedidos/+page.ser
 r="$r/apps/uno" correr
 check "monorepo: desde la app revisa sus archivos" "$([ "$rc" = 1 ] && tiene 'VIOLATION: \+page.server.ts NUEVO' && tiene 'VIOLATION: load\(\)'; echo $?)"
 
+# Pantallas con tabla. La muestra buena es el recorte de una pantalla generada por bt1-data-table.
+r="$TMP/repo"; limpio
+F="$(dirname "$C")/../../../scripts/tests/fixtures/pantalla-tabla"
+pantalla() { mkdir -p "$r/src/routes/operaciones" && cp "$F"/* "$r/src/routes/operaciones/"; }
+p="$r/src/routes/operaciones"
+
+pantalla
+correr
+check "pantalla que importa el paquete: ok" "$([ "$rc" = 0 ] && [ "$ult" = 'SLICE_CHECK ok' ]; echo $?)"
+
+mkdir -p "$r/src/lib/components/ui/data-table"
+echo '<table></table>' >"$r/src/lib/components/ui/data-table/data-table.svelte"
+sed "s|import { DataTable } from '@bnexchile/data-table';|import { DataTable } from '\$lib/components/ui/data-table';|" "$F/+page.svelte" >"$p/+page.svelte"
+correr
+check "pantalla que copia la tabla: falla y nombra archivo y motivo" "$([ "$rc" = 1 ] \
+  && tiene 'VIOLATION: tabla hecha a mano.*src/lib/components/ui/data-table/data-table.svelte' \
+  && tiene 'VIOLATION: componente de tabla NUEVO.*data-table.svelte' \
+  && tiene 'VIOLATION: infraestructura de tabla.*src/routes/operaciones/\+page.svelte' \
+  && tiene 'VIOLATION: DataTable que no viene del paquete.*operaciones/\+page.svelte'; echo $?)"
+limpio
+
+mkdir -p "$p"
+printf '<Table.Root>\n<table class="x">\n</table></Table.Root>\n' >"$p/+page.svelte"
+correr
+check "tabla a mano en una pantalla: falla" "$([ "$rc" = 1 ] && tiene 'VIOLATION: tabla hecha a mano.*operaciones/\+page.svelte'; echo $?)"
+limpio
+
+pantalla
+printf "export const get_operaciones = query(async () => []);\n" >"$p/data.remote.ts"
+correr
+check "pantalla sin función remota conforme: falla" "$([ "$rc" = 1 ] && tiene 'VIOLATION: pantalla con tabla sin función remota conforme.*src/routes/operaciones' && tiene '^SLICE_CHECK violations=1$'; echo $?)"
+rm "$p/data.remote.ts"
+correr
+check "pantalla sin archivo remoto: falla" "$([ "$rc" = 1 ] && tiene 'sin función remota conforme'; echo $?)"
+limpio
+
+pantalla
+sed '/^<!--$/,/^-->$/d' "$F/+page.svelte" >"$p/+page.svelte"
+correr
+check "pantalla sin modo declarado: falla" "$([ "$rc" = 1 ] && tiene 'VIOLATION: pantalla con tabla sin modo declarado.*operaciones/\+page.svelte' && tiene '^SLICE_CHECK violations=1$'; echo $?)"
+mkdir -p "$p/[id]"; echo '<p>detalle</p>' >"$p/[id]/+page.svelte"
+git -C "$r" add -A && git -C "$r" commit -q -m tabla
+git -C "$r" checkout -q -b feat/tabla
+echo '<p>más</p>' >>"$p/[id]/+page.svelte"
+out="$(cd "$r" && bash "$C" feat/tabla 2>&1)"; rc=$?
+check "tocar una sub-ruta revisa la tabla de su feature" "$([ "$rc" = 1 ] && tiene 'sin modo declarado'; echo $?)"
+limpio
+
 echo ""
 echo "check-slice.test: ok=$ok fails=$fails"
 [ "$fails" = 0 ]

@@ -16,7 +16,8 @@ bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --pr 123                     # ad
 
 | `motivo` | Qué hacer |
 | --- | --- |
-| `sin-interfaz` | El cambio no toca `.svelte` ni `*.remote.ts`. No hay nada que probar; la línea queda en `pass`. |
+| `sin-interfaz` | El cambio no toca `.svelte`, `*.remote.ts`, `columnas.ts`, `consulta.server.ts` ni la versión de `@bnexchile/data-table`. No hay nada que probar; la línea queda en `pass`. |
+| `sin-pruebas-ejecutadas` | Todas las pruebas quedaron saltadas. Quita el `skip` o el `fixme`. |
 | `sin-spec` | Una carpeta de ruta tocada no tiene `*.e2e.ts`, ni propia ni de su feature. Escríbela. |
 | `sin-pantallas` | Solo cambió código compartido (`src/lib`) y el repo todavía no tiene ninguna prueba. La línea queda en `pass`. |
 | `sin-base`, `base-no-existe` | No se pudo calcular qué cambió. Indica la base con `CI_BASE=<commit>` o pasa los specs como argumentos. |
@@ -104,6 +105,18 @@ El fixture `erroresPagina` es automático: la prueba falla si hubo un `pageerror
 Selectores por rol y por texto visible (`getByRole`, `getByLabel`), no por clase CSS. Para una región: `page.locator('[data-region="pedidos"]')`.
 
 Los datos que la prueba crea llevan un texto propio y la prueba los elimina. Si la pantalla no puede borrar lo que crea, el dato lleva un sufijo único (`Date.now()`) para que una segunda corrida no choque.
+
+## La prueba de una pantalla con tabla
+
+El archivo completo está en `bt1-data-table/references/prueba.md`; las pruebas propias del modo `client`, en `modo.md`. Debe cubrir:
+
+1. **Paginar y ordenar** sin que cambien el total ni las sumas.
+2. **Buscar y filtrar**, incluidos los rangos sin resultados, los filtros propios y «Limpiar todo».
+3. **Una fila de otra página**: la búsqueda la encuentra, abre su ficha y, al cerrarla, los criterios siguen.
+4. **Otra organización** no ve las filas, ni por búsqueda ni por la dirección de la ficha.
+5. **Modo `client`**: explorar no pide filas de nuevo; al vencer la copia, con una versión nueva y sobre los límites vuelve al servidor con los mismos criterios.
+
+Quita lo que la pantalla no tiene (ficha, totales, filtro propio). Crea los datos que falten: más de 20 filas y un usuario de otra organización.
 
 ## Cuando falla
 

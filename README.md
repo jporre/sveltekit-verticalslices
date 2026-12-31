@@ -111,7 +111,7 @@ Skills are namespaced `b-pipeline:<skill>`.
 | **b4-pull-request** | Creates the PR (`--plan=KEY-N` or `--issue=N`, `--body-file`). |
 | **b6-pr-review** | Reviews a PR across five areas and emits `B6_VERDICT ... blockers=N`, with ` human=required` when a person must look. Reads the `LOCAL_CI=...` and `BROWSER_CHECK=...` lines instead of re-running tests; a PR that touches a screen without `BROWSER_CHECK=pass` and `specs` above 0 for its last commit is a blocker. Screens built on `@bnexchile/data-table` also go through `table-rules.sh` (`skills/b6-pr-review/references/table-rules.md`); `TABLE_RULES=fail` blocks approval. Flags `--auto` (called by an orchestrator) and `--light`. |
 | **b9-close** | Finishes a PR: commits and pushes anything pending, runs the review if missing, merges with the repo's merge strategy, closes the Plan task (checklist, comment, `completed`) and removes the worktree and branch. |
-| **bt1-data-table** | Client-side data table on `@tanstack/svelte-table` v9, fed by a fetch-once Remote Function `query`: sorting, filters, global search, group-by, column persistence, pagination, XLSX export, cards and kanban views. |
+| **bt1-data-table** | Every screen with a table. Generates columns, remote functions, the database query (PostgreSQL or MongoDB) and the browser test for a screen that uses `@bnexchile/data-table`. The table runs on the server by default; `client` mode needs measured evidence. |
 | **qw** | Quick-wins mode for small changes, **user-invoked only**. `/b-pipeline:qw [change]`: execute exactly what was dictated, test only what was touched, short report. |
 
 > The `bN-` prefixes reflect creation order, not execution order. Directories are never renamed.

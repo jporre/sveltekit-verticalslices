@@ -193,4 +193,4 @@ Cada una es un hallazgo de b6 (Área 2). También sirven de autocontrol antes de
 - `sql.raw` o concatenación de texto con un valor del cliente: es inyección de SQL, BLOCKER.
 - Una consulta nueva sobre una tabla grande sin plan medido en el PR.
 
-Excepción acotada: la tabla de `bt1-data-table` carga un conjunto con tope y lo explora en el navegador; sobre 5.000 filas pasa a modo servidor y la base aplica filtros, orden y página. Los indicadores que la pantalla muestre fuera de esa tabla siguen esta guía.
+Las pantallas de `bt1-data-table` siguen la misma regla: la base resuelve filtros, orden, página y totales; solo un catálogo con ventaja medida se descarga completo (`bt1-data-table/references/modo.md`). Los indicadores que la pantalla muestre fuera de esa tabla siguen esta guía.

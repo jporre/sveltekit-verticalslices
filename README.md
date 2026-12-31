@@ -75,7 +75,7 @@ El mismo repo funciona como [paquete pi](https://pi.dev/packages), sin paso extr
 
 ```bash
 pi install /ruta/a/b-pipeline-market                              # checkout local
-pi install git:github.com/jporre/sveltekit-verticalslices@v4.0.0  # git
+pi install git:github.com/jporre/sveltekit-verticalslices@v4.0.1  # git
 ```
 
 pi descubre los skills de `skills/` (invocables como `/skill:b7-issue-to-pr CUST-42`) y carga la extensión `pi/b-pipeline-compat.ts`. La extensión usa los mismos scripts de hook que Claude Code (bloqueo de `git worktree add` directo, bloqueo de dumps de `.env`, symlinks de `.env*` a los worktrees) y exporta `CLAUDE_PLUGIN_ROOT` para que los scripts del plugin resuelvan su raíz igual que en Claude Code.
@@ -262,6 +262,6 @@ Las pantallas con tabla usan el paquete `@bnexchile/data-table`, que el skill `b
 | 4.0.x | 1.0.x (candidata `1.0.0-rc.1`) | 5.63 o superior | 3.7 o superior | 4.6 o superior | PostgreSQL 18 con `drizzle-orm`, o MongoDB 8 |
 | 3.x | No usa el paquete: las tablas se copian con TanStack | 5.63 o superior | 3.7 o superior | No aplica | No aplica |
 
-Mientras la 1.0.0 no se publique, la candidata se instala con la etiqueta `next` (`pnpm add @bnexchile/data-table@next zod`); después, sin etiqueta.
+La candidata `1.0.0-rc.1` está publicada en GitHub Packages de `bnexchile` desde el 31-12-2026, con la etiqueta `next` (`pnpm add @bnexchile/data-table@next zod`). El paquete es privado: instalarlo pide un token clásico con `read:packages` en `NODE_AUTH_TOKEN`. Cuando salga la 1.0.0, se instala sin etiqueta.
 
 El plugin 4.0.x cambia la forma de construir tablas. `check-slice.sh` rechaza una tabla hecha a mano o copiada. Un repo con tablas propias migra con la [receta de migración](skills/bt1-data-table/references/migracion.md), que incluye los pasos y la reversión de cada etapa.

@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.1] — 2026-12-31
+
+### Cambiado
+
+- bt1: `@bnexchile/data-table` `1.0.0-rc.1` ya está publicado en GitHub Packages de `bnexchile` (etiqueta `next`, paquete privado). `SKILL.md`, la receta de migración y el README dicen qué token hace falta y dónde: desarrollo, CI y construcción de la imagen.
+- bt1, receta de migración: el `.tgz` del paquete se versiona en `vendor/` cuando el despliegue no tiene token o el registro lo rechaza, y el `Dockerfile` copia `vendor/` antes de instalar; con el registro, recibe el token como secreto de construcción.
+- bt1, receta de migración, con lo que enseñó el primer piloto: el interruptor puede usar el mecanismo del repo, leído con una `query` y con un solo valor para toda la lista; cuatro puntos a revisar cuando la pantalla nueva reutiliza la consulta anterior (formato por fila sin `type: 'currency'`, filas de un grupo abierto, conteo de grupos, selección junto a la búsqueda); casos de agrupación y exportación en la comparación; las capturas de pruebas no se versionan.
+
 ## [4.0.0] — 2026-12-31
 
 ### Cambiado

@@ -44,7 +44,7 @@ El paquete se publica en GitHub Packages. En el `.npmrc` de la raíz de la aplic
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-El token es de solo lectura y vive en la variable de entorno `NODE_AUTH_TOKEN`. No lo escribas en ningún archivo ni lo imprimas. Comprueba solo que existe:
+El paquete es privado. El token es un token clásico de GitHub con `read:packages`, de una cuenta con acceso a la organización `bnexchile`. Vive en la variable de entorno `NODE_AUTH_TOKEN`. No lo escribas en ningún archivo ni lo imprimas. Comprueba solo que existe:
 
 ```bash
 [ -n "${NODE_AUTH_TOKEN:-}" ] && echo definido || echo falta
@@ -56,14 +56,34 @@ Instala:
 pnpm add @bnexchile/data-table@next zod      # o: npm install @bnexchile/data-table@next zod
 ```
 
-La versión de hoy es la candidata `1.0.0-rc.1`, publicada con la etiqueta `next`. Cuando salga la 1.0.0, instala sin etiqueta.
+La versión de hoy es la candidata `1.0.0-rc.1`, publicada en GitHub Packages con la etiqueta `next` desde el 31-12-2026. Cuando salga la 1.0.0, instala sin etiqueta.
 
-Mientras el paquete no esté publicado, o el registro responda 401, 403 o 404, instala desde un archivo `.tgz` generado en el repositorio de la librería:
+El mismo token hace falta en cada lugar donde se instalan dependencias: la máquina de desarrollo, el CI y la construcción de la imagen. En Docker pásalo como secreto de construcción, nunca como `ARG` ni en una capa.
+
+Si el despliegue todavía no tiene ese token, o el registro responde 401, 403 o 404, instala desde un archivo `.tgz` versionado en la aplicación:
 
 ```bash
-pnpm --dir <ruta-de-la-librería>/packages/data-table pack     # genera bnexchile-data-table-<versión>.tgz
-pnpm add <ruta-de-la-librería>/packages/data-table/bnexchile-data-table-<versión>.tgz
+pnpm --dir <ruta-de-la-librería>/packages/data-table pack --pack-destination <ruta-absoluta-de-la-aplicación>/vendor
+pnpm add ./vendor/bnexchile-data-table-<versión>.tgz          # package.json queda con file:vendor/...
 ```
+
+Con el `.tgz`, el `Dockerfile` copia `vendor/` antes de instalar. Sin esa línea, `pnpm install --frozen-lockfile` falla dentro de la imagen. Agrega solo la línea `COPY vendor`; conserva las demás que ya tenga el `Dockerfile`:
+
+```dockerfile
+COPY package.json pnpm-lock.yaml ./
+COPY vendor ./vendor
+RUN pnpm install --frozen-lockfile
+```
+
+Cuando el despliegue tenga el token, cambia la dependencia a la versión del registro y borra `vendor/` y su línea. El `Dockerfile` copia entonces el `.npmrc`, que solo nombra la variable, y recibe el token como secreto:
+
+```dockerfile
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN --mount=type=secret,id=node_auth_token \
+	NODE_AUTH_TOKEN="$(cat /run/secrets/node_auth_token)" pnpm install --frozen-lockfile
+```
+
+La construcción entrega el secreto con `docker build --secret id=node_auth_token,env=NODE_AUTH_TOKEN .`
 
 Si el gestor no lee `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
 
@@ -120,6 +140,14 @@ Cambia ese enlace para que apunte a la pantalla nueva solo cuando el interruptor
 
 Ajusta la ruta, el nombre de la variable y la forma de la comparación a lo que declare `src/env.ts`. Con el interruptor apagado, la persona ve el mismo destino de antes.
 
+Si el repo ya tiene su propio mecanismo de interruptores (parámetros del sistema, banderas en la base), úsalo en vez de la variable de entorno: las reglas del repo ganan. La receta sigue con dos rutas y el interruptor cambia solo el enlace. En ese caso:
+
+- Lee el interruptor con una `query` de un `*.remote.ts` que autoriza en su primera línea. Quien muestra el enlace la espera dentro de una `<Region>`: `{#if await get_tabla_nueva()}`. No agregues un `load`.
+- El interruptor tiene un solo valor para toda la lista. No lo leas según un parámetro de la URL (país, sucursal) si la lista junta datos de varios.
+- Las pruebas de componente que ya simulan ese `*.remote.ts` deben simular también la `query`, apagada. Sin eso fallan al cargar.
+- En la comprobación de este paso, `src/env.ts` no cambia: cambian el enlace, el `*.remote.ts` de la `query`, las pruebas que lo simulan y la carpeta nueva.
+- En el paso 7, enciende el interruptor en ese mecanismo. En el paso 8, quita la `query` y el valor guardado. En la reversión del paso 7, apágalo ahí: el enlace vuelve a la pantalla anterior al recargar.
+
 Comprobación: `git status --short` muestra cambios solo en el enlace, `src/env.ts` y la carpeta nueva (`git diff --stat` no lista los archivos nuevos). `grep -c '<table' src/routes/<feature>/+page.svelte` da el mismo número que antes.
 
 ### 4. Escribir la pantalla nueva
@@ -147,6 +175,13 @@ medicion: -
 decidido: <yyyy-MM-dd>
 -->
 ```
+
+Si la pantalla nueva reutiliza la consulta de la anterior en vez de escribir `consulta.server.ts` desde la plantilla, revisa estos cuatro puntos. Son los errores que encontró el primer piloto:
+
+- **Formato por fila.** Un formato que en la pantalla anterior dependía de la fila (la moneda del país de cada fila, por ejemplo) usa `type: 'number'` con `format: (valor, fila) => ...`. No uses `type: 'currency'`: exige una moneda fija. `format` también recibe los valores nulos: devuelve `''` para ellos. No declares `aggregates` ni `groupable` en esa columna: los totales no usan `format` y el encabezado de un grupo no recibe la fila completa. El Excel tampoco usa `format`: deja la moneda en su propia columna.
+- **Filas de un grupo abierto.** Cada nivel de `path` es una condición más de la misma consulta paginada. No armes en el servidor una lista de ids con la función de agrupar anterior.
+- **Conteo de grupos.** Los grupos se cuentan en la base sin traer sus filas. Una función anterior que devuelve cada grupo con sus filas no sirve para `GroupsResult`: escribe el conteo aparte.
+- **Selección y exportación.** `ids` y `except` se suman con `AND` a todos los demás criterios, también a un atajo de búsqueda que reemplaza el filtro (buscar por ID, por ejemplo). Una fila desmarcada no se exporta aunque la búsqueda la encuentre.
 
 Usa la razón real de `references/modo.md`: `requiere-totales` solo si la tabla declara `aggregates`. Si la pantalla anterior se descarga completa y el modo sería `client`, la evidencia medida va en ese mismo bloque.
 
@@ -187,6 +222,11 @@ assert.deepEqual(nueva.rows, antigua.rows);
 
 `page.index` parte de cero. El tipo es `TableQuery`, de `@bnexchile/data-table`.
 
+Si la pantalla agrupa o exporta, agrega estos casos a la comparación:
+
+- Con agrupación: los mismos grupos y el mismo conteo de cada grupo que la pantalla anterior, y las filas de un grupo abierto (`group` y `path`).
+- Con exportación: el número de filas de la selección `type: 'all'` con un `except`, y de `type: 'ids'`, cada una sola y combinada con una búsqueda. Con `type: 'all'`, una búsqueda que encuentra una sola fila y esa fila en `except` da cero filas.
+
 Si la consulta anterior suma o filtra en JavaScript, la diferencia es el error que se quiere corregir: la nueva tiene la razón solo si la base responde lo mismo para el mismo criterio. Anota cada diferencia y su causa en la descripción del PR.
 
 Corre la prueba con el ejecutor del proyecto (`pnpm test:unit --run <archivo>` si existe ese script). Si el proyecto no tiene ejecutor, usa el de Node: `node --test <archivo>`. Para cargar `consulta.server.ts` fuera de SvelteKit, sustituye antes del `await import` el módulo de autenticación y `@bnexchile/data-table` (`defineColumns`) con `registerHooks` de `node:module`.
@@ -209,6 +249,8 @@ Las dos primeras revisan solo los archivos de la migración. Un hallazgo en un a
 Si a `browser-check.sh` le falta la configuración de Playwright, corre primero `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear`.
 
 Criterio de paso: `SLICE_CHECK ok`, `TABLE_RULES=pass` y `BROWSER_CHECK=pass` con `specs` mayor que 0. `specs=0` es fallo, no éxito. Corrige la pantalla nueva y repite hasta que las tres pasen. No toques la pantalla anterior para hacerlas pasar.
+
+Antes del commit, `git status --short` no debe listar capturas ni reportes de pruebas (`test-results/`, `playwright-report/`, `.vitest/`). Si aparecen, agrega esas carpetas a `.gitignore`; no las versiones.
 
 ### 7. Encender el interruptor
 
@@ -242,7 +284,7 @@ Revierte en orden inverso. Cada etapa dice qué ve la persona.
 | Pasos 2 a 6 (antes de encender) | Commit de migración | `git revert --no-edit <sha-del-commit-de-migración>` y luego `git push` | Ninguno. La pantalla anterior nunca cambió. |
 | Paso 7 (encendido) | Interruptor | Quita `PUBLIC_TABLA_NUEVA_OPERACIONES` o ponla en `false` en el despliegue y reinicia | El enlace vuelve a `/operaciones` en el siguiente arranque. La pantalla anterior está intacta. |
 | Paso 8 (anterior ya retirada) | Commit de retiro | `git revert --no-edit <sha-del-commit-de-retiro>` y luego `git push` | La pantalla anterior vuelve con su código y sus funciones remotas. Si hubo datos en la base, no cambian: la pantalla anterior los lee como antes. |
-| Desinstalar el paquete | Dependencia | `pnpm remove @bnexchile/data-table` (o `npm uninstall @bnexchile/data-table`) | Ninguno si ya no hay pantalla que lo use. Quita también las dos líneas `@bnexchile` del `.npmrc` solo si esta migración las agregó. Quita las dos opciones de `vite.config.ts` solo si esta migración las agregó y ninguna otra pantalla las usa. |
+| Desinstalar el paquete | Dependencia | `pnpm remove @bnexchile/data-table` (o `npm uninstall @bnexchile/data-table`) | Ninguno si ya no hay pantalla que lo use. Quita también las dos líneas `@bnexchile` del `.npmrc` solo si esta migración las agregó. Quita las dos opciones de `vite.config.ts` solo si esta migración las agregó y ninguna otra pantalla las usa. Si se instaló desde el `.tgz`, borra también ese archivo de `vendor/` y, si `vendor/` queda vacía, la carpeta y la línea `COPY vendor ./vendor` del `Dockerfile`, en el mismo commit. |
 
 Después de un `git revert`, comprueba en la aplicación que el código volvió a ser el anterior. `<base>` es el commit anterior al que revertiste (`<sha-del-commit>~1`):
 

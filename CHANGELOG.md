@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Agregado
+
+- b6: cuatro reglas mecánicas para pantallas con `@bnexchile/data-table` (`scripts/table-rules.sh`): orden o filtro en el navegador, suma en JavaScript, descarga sin autorización y modo `client` sin evidencia. Con `TABLE_RULES=fail` el PR no se aprueba. Una línea `BROWSER_CHECK=pass` con `specs=0` ya no acredita una pantalla.
+
 ## [3.0.0] — 2026-12-29
 
 El plugin apunta solo a Svelte 5.63+ y SvelteKit 3.7+. Una pantalla son dos archivos: `+page.svelte` (presentación) y `data.remote.ts` (seguridad y datos). Los ejemplos de esta versión se probaron en un navegador real con SvelteKit 3.7.0 y Svelte 5.63.0.

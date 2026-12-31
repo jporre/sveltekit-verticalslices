@@ -16,6 +16,7 @@ set -euo pipefail
 #   - **WARNING**: <texto>
 #   - **SUGGESTION**: <texto>
 #   - **HUMAN**: <texto>      (condición humana: no altera verdict, estampa human=required)
+# Una línea `TABLE_RULES=fail` (table-rules.sh) cuenta como 1 blocker si no hay ninguno.
 # Se cuentan SOLO estas líneas (no tokens crudos) para no doble-contar la tabla
 # resumen (`| Código | BLOCKER |`) ni los headers de área.
 #
@@ -43,6 +44,13 @@ usage() {
 count_findings() {
   # $1=file  $2=SEVERITY  -> imprime el conteo
   grep -cE "^- \*\*$2\*\*:" "$1" 2>/dev/null || true
+}
+
+# Un TABLE_RULES=fail en el reporte impide aprobar aunque falten las líneas BLOCKER.
+count_blockers() {
+  local n; n="$(count_findings "$1" BLOCKER)"
+  if [ "$n" -eq 0 ] && grep -q '^TABLE_RULES=fail' "$1" 2>/dev/null; then n=1; fi
+  echo "$n"
 }
 
 # Deriva el verdict esperado de los counts.
@@ -73,7 +81,7 @@ cmd_check() {
   [ -f "$file" ] || { echo "verdict.sh: no existe $file" >&2; exit 2; }
 
   local blockers warnings humans expected expected_h
-  blockers="$(count_findings "$file" BLOCKER)"
+  blockers="$(count_blockers "$file")"
   warnings="$(count_findings "$file" WARNING)"
   humans="$(count_findings "$file" HUMAN)"
   expected="$(verdict_for "$blockers" "$warnings")"
@@ -132,7 +140,7 @@ cmd_stamp() {
   local file="$1"
   [ -f "$file" ] || { echo "verdict.sh: no existe $file" >&2; exit 2; }
   local blockers warnings humans verdict htoken hval
-  blockers="$(count_findings "$file" BLOCKER)"
+  blockers="$(count_blockers "$file")"
   warnings="$(count_findings "$file" WARNING)"
   humans="$(count_findings "$file" HUMAN)"
   verdict="$(verdict_for "$blockers" "$warnings")"

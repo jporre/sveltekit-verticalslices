@@ -61,11 +61,12 @@ BC="$(echo "$META" | jq -r '.body // ""' | grep -o 'BROWSER_CHECK=.*' | tail -1 
 echo "${BC:-(sin línea BROWSER_CHECK)}"
 # Prueba en navegador: obligatoria cuando el PR toca una pantalla o sus remote functions.
 TOCA_UI=false
-if printf '%s\n' "$FILES" | grep -qE '^src/.*(\.svelte|\.remote\.ts)$'; then TOCA_UI=true; fi
+if printf '%s\n' "$FILES" | grep -qE '(^|/)src/.*(\.svelte|\.remote\.ts)$'; then TOCA_UI=true; fi
 BC_SHA="$(printf '%s' "$BC" | sed -n 's/.* sha=\([0-9a-f]*\).*/\1/p')"
 BC_OK=false
+# specs=0 es cero pruebas ejecutadas: no acredita aunque la línea diga pass.
 case "$BC" in
-  BROWSER_CHECK=pass*) if [ -n "$BC_SHA" ]; then case "$HEAD_OID" in "$BC_SHA"*) BC_OK=true ;; esac; fi ;;
+  "BROWSER_CHECK=pass specs="[1-9]*) if [ -n "$BC_SHA" ]; then case "$HEAD_OID" in "$BC_SHA"*) BC_OK=true ;; esac; fi ;;
 esac
 echo "TOCA_UI=$TOCA_UI BROWSER_OK=$BC_OK"
 
@@ -111,7 +112,22 @@ if printf '%s\n' "$HEAD_REF" | grep -qE '^fix/' && ! printf '%s\n' "$FILES" | gr
   echo "- **WARNING**: #$PR fix sin test de regresión — agregar un test que falle sin el fix, o justificar por qué no aplica"; GF=1
 fi
 if [ "$TOCA_UI" = true ] && [ "$BC_OK" = false ]; then
-  echo "- **BLOCKER**: #$PR toca pantallas o remote functions y no trae BROWSER_CHECK=pass de su último commit — correr scripts/browser-check.sh <worktree> --pr $PR"; GF=1
+  echo "- **BLOCKER**: #$PR toca pantallas o remote functions y no trae BROWSER_CHECK=pass con specs mayor que 0 de su último commit — correr scripts/browser-check.sh <worktree> --pr $PR"; GF=1
+fi
+# Reglas de tabla sobre el contenido del último commit del PR, no sobre el checkout local.
+if printf '%s\n' "$FILES" | grep -qE '\.(svelte|ts)$'; then
+  ARBOL="$(mktemp -d)"
+  RAIZ="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  { git -C "$RAIZ" cat-file -e "$HEAD_OID^{commit}" || git -C "$RAIZ" fetch -q origin "pull/$PR/head"; } >/dev/null 2>&1 || true
+  if git -C "$RAIZ" archive "$HEAD_OID" 2>/dev/null | tar -x -C "$ARBOL" 2>/dev/null; then
+    TR="$(printf '%s\n' "$FILES" | bash "$(dirname "${BASH_SOURCE[0]}")/table-rules.sh" "$ARBOL" - || true)"
+    printf '%s\n' "$TR" | sed -n "s/^TABLE_RULE=\([^ ]*\) file=\(.*\) line=\([0-9]*\)$/- **BLOCKER**: \2:\3 regla \1 (references\/table-rules.md)/p"
+    printf '%s\n' "$TR" | tail -n 1
+    case "$TR" in *TABLE_RULES=fail*) GF=1 ;; esac
+  else
+    echo "- **BLOCKER**: #$PR reglas de tabla sin correr: el commit $HEAD_OID no está en el repo local — git fetch origin pull/$PR/head"; GF=1
+  fi
+  rm -rf "$ARBOL"
 fi
 [ "$GF" = 0 ] && echo "(ninguno)"
 

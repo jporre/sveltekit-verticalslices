@@ -65,6 +65,7 @@ bash "$PLUGIN_ROOT/scripts/browser-check.sh" <worktree> --pr <PR>
 ```
 
 - `BROWSER_CHECK=pass` → el PR pasa a revisión (paso 5). No esperes a los demás PR: lanza su revisor y sigue con la prueba del siguiente.
+- Una pantalla con tabla usa `@bnexchile/data-table` por medio de `bt1-data-table`. Su prueba cuenta solo con `specs` mayor que 0: `BROWSER_CHECK=pass specs=0` no acredita la pantalla (`motivo=sin-pruebas-ejecutadas`).
 - `BROWSER_CHECK=fail`, o `motivo=sin-spec` → devuelve al mismo implementador las líneas que imprimió el script y la ruta de `log=`. El implementador corrige, hace commit, corre `local-ci.sh . cambio` y push; el coordinador prueba de nuevo. Después de dos vueltas sin verde, el coordinador corrige.
 - `motivo=sin-interfaz` → el PR no toca pantallas; pasa a revisión.
 

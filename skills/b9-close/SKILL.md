@@ -97,7 +97,7 @@ Si el PR toca un `.svelte` o un `*.remote.ts`, la segunda evidencia es la línea
 bash "$PLUGIN_ROOT/scripts/browser-check.sh" "$WORKTREE" --pr "$PR"     # escribe la línea en el PR
 ```
 
-`BROWSER_CHECK=fail` se arregla en el PR igual que `LOCAL_CI=fail`. No se leen checks de GitHub. Sin worktree y sin evidencia válida, el PR queda abierto con `motivo=sin-evidencia`.
+`BROWSER_CHECK=fail` se arregla en el PR igual que `LOCAL_CI=fail`. Una pantalla con `@bnexchile/data-table` necesita además `TABLE_RULES=pass` en su revisión (`table-rules.sh`, vía b6): con `TABLE_RULES=fail` el PR no se aprueba y no se fusiona. No se leen checks de GitHub. Sin worktree y sin evidencia válida, el PR queda abierto con `motivo=sin-evidencia`.
 
 ## PASO 4: Revisión
 

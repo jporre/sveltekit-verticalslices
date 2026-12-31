@@ -4,6 +4,8 @@
 
 Los valores de `loginAs` son los que acepta `e2e/fixtures.ts` del proyecto. La prueba de orden usa una columna distinta a la del orden inicial de la tabla: sobre la columna inicial, el primer clic invierte el orden y `aria-sort` no queda en `ascending`.
 
+La tabla es un `grid`: sus celdas tienen rol `gridcell`, no `cell`. `getByRole('cell')` no encuentra ninguna, y un `toHaveCount(0)` sobre ese rol pasa sin comprobar nada.
+
 Datos que la prueba necesita en desarrollo: más de 20 operaciones en la organización del primer usuario, alguna asignada a otra persona, y un segundo usuario de otra organización. Si no existen, créalos en el seed del proyecto.
 
 ```ts

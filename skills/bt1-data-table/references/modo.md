@@ -242,6 +242,171 @@ test('tipos: explora el conjunto completo sin pedir filas de nuevo', async ({ pa
 
 `nth(1)` es la columna del nombre: ajústalo al orden de las columnas.
 
+### Vencimiento, versión nueva y límites
+
+Tres pruebas más en el mismo archivo. Usan los localizadores de `prueba.md` y entran con el usuario de la segunda organización (`OTRA_ORGANIZACION`): las dos últimas escriben en sus datos y los dejan como estaban.
+
+```ts
+function contar(page: Page) {
+	const leido = { pedidas: 0 };
+	page.on('request', (r) => {
+		if (/\/(get_tipos|get_totales|get_opciones)$/.test(new URL(r.url()).pathname)) leido.pedidas++;
+	});
+	return leido;
+}
+
+const buscador = (page: Page) => tabla(page).getByRole('searchbox', { name: 'Buscar' });
+
+test('tipos: al vencer la copia vuelve al servidor con los mismos criterios', async ({
+	page,
+	loginAs
+}) => {
+	const leido = contar(page);
+	await page.clock.install();
+	await abrir(page, loginAs, OTRA_ORGANIZACION);
+	await expect(estado(page)).toContainText('Conjunto completo');
+	await buscador(page).fill('factura');
+	await expect(estado(page)).toContainText('3 de 36 registros');
+	const antes = leido.pedidas;
+
+	await page.clock.fastForward('10:01');
+
+	await expect(estado(page)).not.toContainText('Conjunto completo');
+	await expect(estado(page)).toContainText('3 de 36 registros');
+	await expect(buscador(page)).toHaveValue('factura');
+	expect(leido.pedidas).toBeGreaterThan(antes);
+});
+
+test('tipos: con una versión nueva vuelve al servidor con los mismos criterios', async ({
+	page,
+	loginAs
+}) => {
+	await abrir(page, loginAs, OTRA_ORGANIZACION);
+	await buscador(page).fill('factura');
+	await expect(estado(page)).toContainText('3 de 36 registros');
+	await encabezado(page, 'Nombre')
+		.getByRole('button', { name: /^Nombre/ })
+		.click();
+	await expect(encabezado(page, 'Nombre')).toHaveAttribute('aria-sort', 'ascending');
+	const locales = await controles(page).allInnerTexts();
+
+	try {
+		await agregar('Factura de prueba');
+		// Al volver a la pestaña la pantalla pregunta la versión vigente.
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+		await expect(estado(page)).toContainText('4 de 37 registros');
+		await expect(estado(page)).not.toContainText('Conjunto completo');
+		await expect(buscador(page)).toHaveValue('factura');
+		// El servidor ordena igual que la exploración local.
+		await expect
+			.poll(async () => (await controles(page).allInnerTexts()).filter((c) => c !== CODIGO))
+			.toEqual(locales);
+	} finally {
+		await quitar();
+	}
+});
+
+test('tipos: si el conjunto excede los límites, pagina en el servidor', async ({
+	page,
+	loginAs
+}) => {
+	const leido = contar(page);
+	try {
+		// Una sola fila que pesa más que `maxBytes`.
+		await agregar('x'.repeat(100_000));
+		await abrir(page, loginAs, OTRA_ORGANIZACION);
+		await expect(estado(page)).toContainText('37 registros');
+		await expect(estado(page)).not.toContainText('Conjunto completo');
+		const antes = leido.pedidas;
+		await buscador(page).fill('factura');
+		await expect(estado(page)).toContainText('3 de 37 registros');
+		expect(leido.pedidas).toBeGreaterThan(antes);
+	} finally {
+		await quitar();
+	}
+});
+```
+
+`agregar` y `quitar` escriben con la conexión de datos del proyecto, contra la base de desarrollo, y suben la versión. La fila usa un `id` y un código (`CODIGO`) que nada más usa; `agregar` la quita primero, por si una corrida anterior quedó a medias. Cierra la conexión con `test.afterAll`. Adapta los campos de la fila y la forma en que la versión sube. Con una versión derivada de la columna de actualización, basta escribir esa columna.
+
+PostgreSQL:
+
+```ts
+const ID = 999_999;
+const CODIGO = 'T-999';
+const ORG = 'B';
+
+const subirVersion = () =>
+	db
+		.insert(catalogos)
+		.values({ org: ORG, version: VERSION_INICIAL + 1 })
+		.onConflictDoUpdate({
+			target: catalogos.org,
+			set: { version: sql`${catalogos.version} + 1` }
+		});
+
+async function quitar() {
+	await db.delete(tipos).where(eq(tipos.id, ID));
+	await subirVersion();
+}
+
+async function agregar(nombre: string) {
+	await quitar();
+	await db.insert(tipos).values({
+		id: ID,
+		org: ORG,
+		codigo: CODIGO,
+		nombre,
+		area: 'Legal',
+		plazo: null,
+		desde: '2026-01-01',
+		vigente: true
+	});
+	await subirVersion();
+}
+
+test.afterAll(() => pool.end());
+```
+
+MongoDB (con las copias plegadas que la búsqueda usa):
+
+```ts
+const ID = 999_999;
+const CODIGO = 'T-999';
+const ORG = 'B';
+
+const subirVersion = () =>
+	catalogos.updateOne(
+		{ _id: ORG },
+		[{ $set: { version: { $add: [{ $ifNull: ['$version', VERSION_INICIAL] }, 1] } } }],
+		{ upsert: true }
+	);
+
+async function quitar() {
+	await coleccion.deleteOne({ _id: ID });
+	await subirVersion();
+}
+
+async function agregar(nombre: string) {
+	await quitar();
+	await coleccion.insertOne({
+		_id: ID,
+		org: ORG,
+		codigo: CODIGO,
+		nombre,
+		area: 'Legal',
+		plazo: null,
+		sinPlazo: true,
+		desde: '2026-01-01',
+		vigente: true,
+		plegado: { codigo: fold(CODIGO), nombre: fold(nombre), area: fold('Legal') }
+	});
+	await subirVersion();
+}
+
+test.afterAll(() => cliente.close());
+```
+
 ## Tres casos resueltos
 
 **1. Operaciones de custodia → `server`.** Hoy son 40 filas por organización, pero cambian durante el día, la pantalla muestra la suma y «Mis asignaciones». Que sean pocas no cambia la decisión.

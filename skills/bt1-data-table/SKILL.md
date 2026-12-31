@@ -1,17 +1,17 @@
 ---
 name: bt1-data-table
-description: 'Pantalla de listado SvelteKit con @bnexchile/data-table: columnas, data.remote.ts autorizado por organización (PostgreSQL o MongoDB), búsqueda, filtros, orden, paginación, totales, ficha y prueba e2e. Para "data table", "listar X" o una tabla de registros. No para tablas estáticas chicas.'
+description: 'Pantalla de listado SvelteKit con @bnexchile/data-table: columnas, data.remote.ts autorizado por organización (PostgreSQL o MongoDB), búsqueda, filtros, orden, paginación, totales, agrupación, exportación a Excel, edición en celda, ficha y prueba e2e. Para "data table", "listar X" o una tabla de registros. No para tablas estáticas chicas.'
 ---
 
 # bt1-data-table
 
-Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. La aplicación declara columnas, consultas y acciones. El paquete pone la tabla: búsqueda, filtros, orden, paginación, totales, selección, ficha, columnas y temas. La base de datos resuelve cada consulta.
+Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. La aplicación declara columnas, consultas y acciones. El paquete pone la tabla: búsqueda, filtros, orden, paginación, totales, agrupación, selección, exportación, edición en celda, ficha, columnas y temas. La base de datos resuelve cada consulta.
 
 La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden y la visibilidad de las columnas).
 
 ## Lo que esta skill no genera
 
-Genera lectura en el servidor o en el navegador, columnas, filtros, orden, totales, selección, ficha y temas. No tiene plantilla para kanban, tarjetas, agrupación, vistas guardadas, exportación ni edición en celda. No las simules.
+Genera lectura en el servidor o en el navegador, columnas, filtros, orden, totales, agrupación, selección, exportación a Excel, edición en celda, ficha y temas. No tiene plantilla para kanban, tarjetas ni vistas guardadas. No las simules.
 
 Una pantalla que ya existe y usa kanban o tarjetas conserva su versión anterior: no la migres y dilo. Para una pantalla nueva que pida algo de esa lista, informa que la skill todavía no lo genera.
 
@@ -43,6 +43,15 @@ Completa desde el pedido y el repo. Pregunta lo que falte en **un único mensaje
 - Permiso `verbo:sustantivo` y regla de organización: qué filas puede ver quien consulta.
 - Búsqueda, filtros, orden inicial y tamaño de página (por defecto 20).
 - Detalle desde una columna, totales, selección con acciones, filtros propios como «Mis asignaciones».
+- Agrupación, exportación y edición en celda: solo las que pida el pedido (tabla siguiente).
+
+| Si el pedido dice | La pantalla lleva | Leer |
+| --- | --- | --- |
+| agrupar, subtotales, «por estado» con cifras de cada grupo | agrupación en el servidor | `references/agrupacion.md` |
+| exportar, descargar, Excel | exportación por flujo con permiso, límite y registro | `references/exportacion.md` |
+| editar o corregir en la tabla o en la celda | edición con control de versión | `references/edicion.md` |
+
+Una función que el pedido no nombra no se agrega. Exportación y edición necesitan su permiso (`exportar:<sustantivo>`, `editar:<sustantivo>`): si el repo no lo define ni el pedido lo nombra, propónlo en la misma pregunta. La edición necesita además saber qué columnas se corrigen, en qué filas y con qué regla de valor.
 
 Sin regla de organización o de permiso no generes la consulta: es la única pregunta sin valor por defecto. Si la aplicación no tiene organizaciones, la regla puede ser por usuario o «todo quien tenga el permiso», y debe quedar confirmada.
 
@@ -101,7 +110,8 @@ En `src/routes/<feature>/` (dentro del grupo de rutas que use el proyecto):
 | `data.remote.ts` | funciones remotas: guard, esquemas y llamada a la consulta | `references/remoto.md` |
 | `consulta.server.ts` | filtros, búsqueda, orden, página, totales y opciones en la base | `references/postgresql.md` o `references/mongodb.md` |
 | `+page.svelte` | bloque de la decisión de modo, `<Region>` y `<DataTable>` | `references/pantalla.md` |
-| `<feature>.e2e.ts` | prueba en navegador | `references/prueba.md` |
+| `<feature>.e2e.ts` | prueba en navegador, con un caso por función | `references/prueba.md` |
+| `exportar/+server.ts` (solo con exportación) | ruta que autoriza y entrega el archivo | `references/exportacion.md` |
 
 Reglas que no se negocian:
 
@@ -110,7 +120,9 @@ Reglas que no se negocian:
 - Las columnas salen de una lista fija del servidor. Del navegador nunca llegan nombres de campo, SQL, expresiones regulares ni operadores de la base: solo claves declaradas y valores validados.
 - Filtros, búsqueda, orden, paginación, totales y opciones los resuelve la base. Nada de traer filas y procesarlas en JavaScript.
 - Todo orden termina en la clave única. Los nulos van al final en ambos sentidos.
-- Después de una escritura, la pantalla llama a `refresh()` de la tabla.
+- Una exportación o una edición tiene su propio permiso, además del de lectura.
+- Los subtotales los calcula la base, nunca un `reduce` sobre las filas.
+- Después de una escritura fuera de la edición en celda, la pantalla llama a `refresh()` de la tabla.
 - Si la pantalla es nueva, el guard de página de `hooks.server.ts` debe cubrir la ruta.
 
 ### 6. Comprobar
@@ -149,4 +161,7 @@ En el informe final: versión instalada del paquete, motor, ruta, commit, modo e
 | `references/postgresql.md` | Consultas con drizzle sobre PostgreSQL |
 | `references/mongodb.md` | Consultas con el driver de MongoDB |
 | `references/pantalla.md` | Escribir `+page.svelte` |
+| `references/agrupacion.md` | El pedido pide agrupar |
+| `references/exportacion.md` | El pedido pide exportar |
+| `references/edicion.md` | El pedido pide editar en la celda |
 | `references/prueba.md` | Escribir `<feature>.e2e.ts` |

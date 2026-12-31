@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [4.0.0] — 2026-12-31
 
 ### Cambiado
 
@@ -8,6 +8,7 @@
 
 ### Agregado
 
+- DT-63: b7, b9 y b10 nombran `@bnexchile/data-table` y sus comprobaciones; README con la matriz de compatibilidad (plugin 4.0.x con `@bnexchile/data-table` 1.0.x, Svelte 5.63+, SvelteKit 3.7+, zod 4.6+, PostgreSQL 18 o MongoDB 8) y la receta `bt1-data-table/references/migracion.md`, con pasos y reversión.
 - bt1: ocho casos de evaluación (`skills/bt1-data-table/evals/evals.json`) con criterios que comprueba `evals/check.sh`, y validación del formato con `check.sh --formato`.
 - b6: cuatro reglas mecánicas para pantallas con `@bnexchile/data-table` (`scripts/table-rules.sh`): orden o filtro en el navegador, suma en JavaScript, descarga sin autorización y modo `client` sin evidencia. Con `TABLE_RULES=fail` el PR no se aprueba. Una línea `BROWSER_CHECK=pass` con `specs=0` ya no acredita una pantalla.
 

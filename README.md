@@ -75,7 +75,7 @@ El mismo repo funciona como [paquete pi](https://pi.dev/packages), sin paso extr
 
 ```bash
 pi install /ruta/a/b-pipeline-market                              # checkout local
-pi install git:github.com/jporre/sveltekit-verticalslices@v3.0.0  # git
+pi install git:github.com/jporre/sveltekit-verticalslices@v4.0.0  # git
 ```
 
 pi descubre los skills de `skills/` (invocables como `/skill:b7-issue-to-pr CUST-42`) y carga la extensión `pi/b-pipeline-compat.ts`. La extensión usa los mismos scripts de hook que Claude Code (bloqueo de `git worktree add` directo, bloqueo de dumps de `.env`, symlinks de `.env*` a los worktrees) y exporta `CLAUDE_PLUGIN_ROOT` para que los scripts del plugin resuelvan su raíz igual que en Claude Code.
@@ -250,3 +250,16 @@ Installing the plugin registers the hooks in `hooks/hooks.json`. Each one has a 
 | `b9-close` leaves the PR open | `blockers>0`, ` human=required`, or a conflict | Fix the blockers in the same PR, or look at the case the line names |
 | A blocked `git worktree add` | The hook wants `setup-worktree.sh` | `bash skills/b1-add-worktree/scripts/setup-worktree.sh <branch>` |
 | An old worktree still has the budget pre-commit hook | Installed by a version before 2.0.0 | Inside that worktree: `git config --worktree --unset core.hooksPath` |
+
+---
+
+## 11. Compatibilidad con @bnexchile/data-table
+
+Las pantallas con tabla usan el paquete `@bnexchile/data-table`, que el skill `bt1-data-table` genera. Esta matriz indica con qué versiones se usa cada plugin.
+
+| Plugin b-pipeline | `@bnexchile/data-table` | Svelte | SvelteKit | zod | Base de datos |
+| --- | --- | --- | --- | --- | --- |
+| 4.0.x | 1.0.x (candidata `1.0.0-rc.1`) | 5.63 o superior | 3.7 o superior | 4.6 o superior | PostgreSQL 18 con `drizzle-orm`, o MongoDB 8 |
+| 3.x | No usa el paquete: las tablas se copian con TanStack | 5.63 o superior | 3.7 o superior | No aplica | No aplica |
+
+El plugin 4.0.x cambia la forma de construir tablas. `check-slice.sh` rechaza una tabla hecha a mano o copiada. Un repo con tablas propias migra con la [receta de migración](skills/bt1-data-table/references/migracion.md), que incluye los pasos y la reversión de cada etapa.

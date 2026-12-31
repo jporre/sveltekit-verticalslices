@@ -3,7 +3,7 @@
   "name": "b-pipeline",
   "displayName": "B Pipeline",
   "version": "3.0.0",
-  "description": "Pipeline tarea de Plan -> PR revisado -> merge para SvelteKit: una tarea (b7), lote coordinado con subagentes y salida a producción (b10), CI local por niveles cambio/integracion/golive, worktrees (b1-add-worktree), guía de build (b2), commit (b3), PR (b4), revisión (b6), cierre (b9), data tables tanstack (bt1) y quick-wins (qw).",
+  "description": "Pipeline tarea de Plan -> PR revisado -> merge para SvelteKit: una tarea (b7), lote coordinado con subagentes y salida a producción (b10), CI local por niveles cambio/integracion/golive, worktrees (b1-add-worktree), guía de build (b2), commit (b3), PR (b4), revisión (b6), cierre (b9), tablas con @bnexchile/data-table (bt1) y quick-wins (qw).",
   "author": {
     "name": "Jean Pierre Porre",
     "email": "jporre@bnex.cl"
@@ -15,7 +15,7 @@
     "sveltekit",
     "worktree",
     "code-review",
-    "tanstack-table",
+    "data-table",
     "itsaplan"
   ]
 }

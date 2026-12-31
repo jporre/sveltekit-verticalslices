@@ -13,7 +13,7 @@ Solo si el pedido pide corregir valores en la propia tabla. La tabla pone el edi
 | Salida | `EditResult<Fila>`: `saved` (fila vigente), `conflict` (fila vigente o `null`) o `invalid` (`errors` por campo) |
 | Versión | cada fila trae `version` entero, que sube en **toda** escritura |
 
-El servidor, en este orden: (1) busca la fila solo entre las autorizadas; si no está, `conflict` con `row: null`; (2) si `attempt` ya se aplicó, repite su resultado sin aplicar de nuevo; (3) compara `version` y aplica el cambio en una sola operación atómica; (4) vuelve a aplicar `editable` y `validate` (la regla del navegador no protege nada) y responde `invalid`; (5) sube la versión. Quien solo lee recibe `403` de `requirePermission` y la tabla conserva el borrador.
+El servidor, en este orden: (1) busca la fila solo entre las autorizadas; si no está, `conflict` con `row: null`; (2) si `attempt` ya se aplicó, repite su resultado sin aplicar de nuevo; (3) compara `version` y aplica el cambio en una sola operación atómica; (4) vuelve a aplicar `editable` y `validate` (la regla del navegador no protege nada), rechaza decimales en una columna con `digits: 0` y responde `invalid`; (5) sube la versión. Quien solo lee recibe `403` de `requirePermission`; si llegó a editar, la tabla conserva el borrador.
 
 ## columnas.ts, data.remote.ts y +page.svelte
 
@@ -43,7 +43,11 @@ export const editar_operacion = command(editSchema(config), async (cambio) => {
 
 Agrega `command` al import de `$app/server` y `editSchema` al de `@bnexchile/data-table/server`. En la pantalla, `edit={editar_operacion}`; la tabla actualiza la fila con la respuesta.
 
+Sin `edit`, la tabla no ofrece editar. El servidor siempre rechaza a quien no tiene el permiso. Además, si el proyecto permite que la página conozca los permisos de la sesión (datos de sesión o una función remota), pasa la propiedad solo a quien lo tiene: `edit={permisos.editar ? editar_operacion : undefined}`. Si el proyecto no lo permite, la celda ofrece editar y el comando responde 403; dilo en el informe.
+
 ## consulta.server.ts con PostgreSQL
+
+Los nombres de campo de la organización y de la sesión (`organizacionId`, `id`) son los del proyecto, en los dos motores.
 
 La tabla necesita una columna `version integer NOT NULL DEFAULT 1` y un registro de ediciones con `UNIQUE (org, operacion, intento)`. Créalos con la herramienta de migraciones del proyecto, sin ejecutarlos contra producción.
 
@@ -75,6 +79,8 @@ function motivoRechazo(fila: Operacion, key: string, value: unknown): string | u
 	const regla = columnas.find((c) => c.key === key)!;
 	if (typeof regla.editable === 'function' && !regla.editable(fila))
 		return 'Este registro no admite cambios.';
+	if ('digits' in regla && regla.digits === 0 && typeof value === 'number' && !Number.isInteger(value))
+		return 'Este campo no admite decimales.';
 	return regla.validate?.(value, fila);
 }
 
@@ -146,6 +152,8 @@ Los documentos necesitan `version`. Si no la tienen, cambia el código que los e
 
 En `aFila`, antes de devolver, agrega `fila.version = doc.version;`.
 
+El código va en el mismo `consulta.server.ts` de `mongodb.md`: `db`, `coleccion`, `campo`, `plegado`, `aIds`, `aFila`, `una`, `filtro` y las listas (`TEXTOS`, `FECHAS`, `DECIMAL128`, `ANULABLES`) salen de esa plantilla. En `cambios`, deja solo las ramas que usan las columnas editables: si solo se edita un monto guardado como número, quita las de `DECIMAL128`, `FECHAS` y `TEXTOS`.
+
 ```ts
 import type { EditCommand, EditResult } from '@bnexchile/data-table';
 
@@ -155,6 +163,8 @@ function motivoRechazo(fila: Operacion, key: string, value: unknown): string | u
 	const regla = columnas.find((c) => c.key === key)!;
 	if (typeof regla.editable === 'function' && !regla.editable(fila))
 		return 'Este registro no admite cambios.';
+	if ('digits' in regla && regla.digits === 0 && typeof value === 'number' && !Number.isInteger(value))
+		return 'Este campo no admite decimales.';
 	return regla.validate?.(value, fila);
 }
 
@@ -228,7 +238,7 @@ export async function editar(
 }
 ```
 
-Con `_id` numérico o de texto, `aIds` y `operacion` usan ese tipo.
+Con `_id` numérico o de texto, `aIds` y `operacion` usan ese tipo: reescribe `aIds([String(id)])` y `una(quien, String(_id))` según las firmas de `aIds` y `una` del proyecto.
 
 ## Las otras escrituras
 

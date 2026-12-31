@@ -172,7 +172,7 @@ decidido: 2026-01-15
 <script lang="ts">
 	import { DataTable } from '@bnexchile/data-table';
 	import Region from '#lib/components/Region.svelte';
-	import { columnas } from './columnas.ts';
+	import { ZONA, columnas } from './columnas.ts';
 	import {
 		get_opciones,
 		get_pantalla_tipos,
@@ -193,6 +193,7 @@ decidido: 2026-01-15
 		session={pantalla.sesion}
 		title="Tipos de documento"
 		columns={columnas}
+		timeZone={ZONA}
 		query={get_tipos}
 		totals={get_totales}
 		options={get_opciones}
@@ -201,6 +202,8 @@ decidido: 2026-01-15
 	/>
 </Region>
 ```
+
+`get_opciones` solo hace falta si un filtro `select` o `multi-select` no tiene `options` fijas. Si ninguno la necesita, quítala de `data.remote.ts`, de la pantalla, de la consulta y de las expresiones regulares de las pruebas.
 
 `totals` y `options` solo se usan si la tabla cae al servidor. Después de una escritura propia llama a `version.refresh()`.
 

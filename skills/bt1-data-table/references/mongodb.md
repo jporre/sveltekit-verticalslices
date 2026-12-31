@@ -22,6 +22,8 @@ for await (const doc of operaciones.find({ plegado: { $exists: false } })) {
 
 ## Plantilla
 
+Si el proyecto ya tiene conexión a la base, úsala en vez de `db`. Si ya tiene funciones que arman la condición o el orden de esta tabla, reutilízalas en vez de escribir otras. Los nombres de campo de la organización y de la sesión son los del proyecto.
+
 Adapta `db`, la colección, `organizacionId` (si se guarda como `ObjectId`, convierte `quien.org`), las listas de campos y el filtro propio. Las claves de `CAMPOS` son las claves de `columnas.ts`.
 
 ```ts

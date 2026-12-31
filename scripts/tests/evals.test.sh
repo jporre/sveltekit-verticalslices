@@ -95,6 +95,13 @@ con_funcion agrupacion
 quitar consulta.server.ts 's/summary: { monto: { sum: fila.suma } }$/summary: {}/; /^			summary: {}$/d'
 criterio agrupacion subtotales fail "agrupación: grupos sin subtotales de la base se rechazan"
 
+# La organización puede llegar a la consulta por el armador de condiciones del proyecto.
+con_funcion agrupacion
+quitar consulta.server.ts 's/^const condicion = .*$//; s/condicion(quien)/condicion(OPERACIONES, quien.org, q)/g'
+criterio agrupacion organizacion ok "organización: pasada al armador de condiciones se acepta"
+quitar consulta.server.ts 's/quien\.org, /q, /g'
+criterio agrupacion organizacion fail "organización: un armador que no la recibe se rechaza"
+
 sin_funcion exportacion postgres "exporter_tabla ruta_esquema ruta_autoriza archivo_paquete limite limite_respuesta registro"
 con_funcion exportacion
 quitar exportar/+server.ts 's/exportar:operaciones/ver:operaciones/'

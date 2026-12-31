@@ -7,7 +7,7 @@ description: 'Pantalla de listado SvelteKit con @bnexchile/data-table: columnas,
 
 Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. La aplicación declara columnas, consultas y acciones. El paquete pone la tabla: búsqueda, filtros, orden, paginación, totales, agrupación, selección, exportación, edición en celda, ficha, columnas y temas. La base de datos resuelve cada consulta.
 
-La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden y la visibilidad de las columnas).
+La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden, la visibilidad, el ancho y la agrupación de las columnas).
 
 ## Lo que esta skill no genera
 
@@ -17,7 +17,7 @@ Una pantalla que ya existe y usa kanban o tarjetas conserva su versión anterior
 
 ## Pasos
 
-Antes de escribir, lee `b2-build-feature/SKILL.md`: la pantalla sigue su layout (carpeta de ruta = carpeta del feature), sus nombres `snake_case`, sus guards, `<Region>` y su prueba en navegador. Las reglas del `CLAUDE.md` del repo ganan.
+Antes de escribir, lee `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (`$PLUGIN_ROOT` se define en el paso 6): la pantalla sigue su layout (carpeta de ruta = carpeta del feature), sus nombres `snake_case`, sus guards, `<Region>` y su prueba en navegador. Las reglas del `CLAUDE.md` del repo ganan.
 
 ### 1. Reconocer el proyecto
 
@@ -41,7 +41,7 @@ Completa desde el pedido y el repo. Pregunta lo que falte en **un único mensaje
 - Fuente (tabla o colección) y su clave única.
 - Columnas, en orden, con su etiqueta y unidad (moneda, decimales).
 - Permiso `verbo:sustantivo` y regla de organización: qué filas puede ver quien consulta.
-- Búsqueda, filtros, orden inicial y tamaño de página (por defecto 20).
+- Búsqueda, filtros, orden inicial y tamaño de página. Por defecto: 20 filas por página; sin búsqueda ni filtros si el pedido no los nombra; orden por la fecha principal descendente. Si no hay fecha, no pases `sort`: la consulta ordena por la clave ascendente.
 - Detalle desde una columna, totales, selección con acciones, filtros propios como «Mis asignaciones».
 - Agrupación, exportación y edición en celda: solo las que pida el pedido (tabla siguiente).
 
@@ -60,6 +60,8 @@ Sin regla de organización o de permiso no generes la consulta: es la única pre
 Lee `references/modo.md`. El modo por defecto es `server`. `client` exige evidencia medida. La decisión y su evidencia quedan escritas en el archivo de la pantalla.
 
 ### 4. Instalar el paquete y el tema
+
+Si `pnpm ls @bnexchile/data-table --depth 0` (o `npm ls`) ya muestra el paquete (instalado o como `workspace:*`), salta el `.npmrc` y la instalación. Sigue en `vite.config.ts`.
 
 El paquete se publica en GitHub Packages. En el `.npmrc` del proyecto, sin borrar lo que ya tenga:
 
@@ -113,6 +115,8 @@ En `src/routes/<feature>/` (dentro del grupo de rutas que use el proyecto):
 | `<feature>.e2e.ts` | prueba en navegador, con un caso por función | `references/prueba.md` |
 | `exportar/+server.ts` (solo con exportación) | ruta que autoriza y entrega el archivo | `references/exportacion.md` |
 
+Los comentarios de las plantillas explican la plantilla a quien lee la skill. No los copies al proyecto. La única excepción es el bloque `bt1-modo`.
+
 Reglas que no se negocian:
 
 - La primera línea de cada función remota autoriza. La organización y el usuario salen de la sesión, nunca de la petición. Los filtros propios (`scope`) solo reducen lo que ya está autorizado.
@@ -123,14 +127,14 @@ Reglas que no se negocian:
 - Una exportación o una edición tiene su propio permiso, además del de lectura.
 - Los subtotales los calcula la base, nunca un `reduce` sobre las filas.
 - Después de una escritura fuera de la edición en celda, la pantalla llama a `refresh()` de la tabla.
-- Si la pantalla es nueva, el guard de página de `hooks.server.ts` debe cubrir la ruta.
+- Si la pantalla es nueva, el guard de página de `hooks.server.ts` debe cubrir la ruta. La ruta `exportar` queda fuera de esa redirección y responde 401 o 403 por su cuenta.
 
 ### 6. Comprobar
 
 1. Formato y tipos: formatea los archivos generados con el formateador del proyecto, si tiene, y deja su chequeo (`svelte-check`) sin errores.
 2. `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` si el repo no tiene `playwright.config.*`, `e2e/fixtures.ts` o `Region.svelte`.
 3. Navegador real: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` hasta `BROWSER_CHECK=pass`. `specs=0` o cero pruebas ejecutadas es una falla, no un éxito.
-4. `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` hasta `SLICE_CHECK ok`.
+4. `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" <base>` hasta `SLICE_CHECK ok`. `<base>` es el commit anterior a tu trabajo (anota `git rev-parse HEAD` antes de escribir). Sin él compara contra la rama principal e incluye lo que la rama ya traía. Un hallazgo en un archivo que la pantalla no tocó no bloquea: infórmalo.
 
 En un monorepo, el `.` de `browser-check.sh` es la carpeta de la aplicación (la que tiene `package.json`), y `check-slice.sh` se corre desde esa carpeta.
 

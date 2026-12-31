@@ -1,6 +1,6 @@
 # +page.svelte
 
-El archivo empieza con el bloque de la decisión de modo (`modo.md`). Es el único comentario que la pantalla lleva.
+El archivo empieza con el bloque de la decisión de modo (`modo.md`). Es el único comentario que se copia: los demás comentarios de las plantillas no van al proyecto, en ningún archivo.
 
 ```svelte
 <!--

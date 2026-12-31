@@ -14,6 +14,8 @@ Solo si el pedido pide agrupar filas (por estado, por cliente, «con subtotales�
 
 El nivel pedido es `group[path.length]`. Las filas de un grupo abierto las pide la misma `query` de la tabla, con `group` y el `path` completo: la consulta de página también aplica `path`. `levelTotal` es la cantidad de grupos del nivel, no de filas. Los grupos se ordenan por el valor de su columna (ascendente, salvo que `sort` la nombre en `desc`) y el grupo sin valor va al final.
 
+La pantalla no abre agrupada: la persona agrupa con el botón «Agrupar» y la tabla recuerda su elección en el navegador. `DataTable` no tiene propiedad para una agrupación inicial. Si el pedido la exige, dilo en el informe.
+
 ## columnas.ts, data.remote.ts y +page.svelte
 
 ```ts

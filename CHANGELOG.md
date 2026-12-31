@@ -6,6 +6,8 @@
 
 - b2: toda pantalla con tabla usa `@bnexchile/data-table` por medio de `bt1-data-table`. `check-slice.sh` falla si la pantalla arma o copia su tabla, si ningún `*.remote.ts` valida con `tableSchema` o si no declara su modo. `browser-check.sh` corre la prueba de la pantalla al cambiar `columnas.ts`, `consulta.server.ts` o la versión del paquete, y falla con `motivo=sin-pruebas-ejecutadas` si todas quedan saltadas.
 
+- bt1: la edición rechaza en el servidor los decimales de una columna con `digits: 0`; Exportar y la edición se ocultan a quien no tiene el permiso cuando la página conoce los permisos; la ruta de exportación queda fuera de la redirección a la entrada y responde 401 o 403.
+
 ### Agregado
 
 - DT-63: b7, b9 y b10 nombran `@bnexchile/data-table` y sus comprobaciones; README con la matriz de compatibilidad (plugin 4.0.x con `@bnexchile/data-table` 1.0.x, Svelte 5.63+, SvelteKit 3.7+, zod 4.6+, PostgreSQL 18 o MongoDB 8) y la receta `bt1-data-table/references/migracion.md`, con pasos y reversión.

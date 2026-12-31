@@ -88,7 +88,7 @@ El tema: el paquete trae valores por defecto. Si el CSS global ya define alguna 
 
 Crea `src/routes/<feature>-tabla/` dentro del mismo grupo de rutas que `src/routes/<feature>/`. No edites ni borres ningún archivo de `src/routes/<feature>/`.
 
-Declara el interruptor en `src/env.ts` como variable pública de texto, con `defineEnvVars` de `@sveltejs/kit/env` y `public: true` (`b2-build-feature/references/remote-functions.md`, sección de variables de entorno). Si `src/env.ts` no existe, créalo. El `schema` deja la variable opcional y apagada por defecto:
+Declara el interruptor en `src/env.ts` como variable pública de texto, con `defineEnvVars` de `@sveltejs/kit/env` y `public: true` (`$PLUGIN_ROOT/skills/b2-build-feature/references/remote-functions.md`, sección de variables de entorno). Si `src/env.ts` no existe, créalo. El `schema` deja la variable opcional y apagada por defecto:
 
 ```ts
 // src/env.ts

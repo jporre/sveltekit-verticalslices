@@ -73,7 +73,7 @@
           "text": "La consulta limita por la columna de organización",
           "type": "patron",
           "path": "{route}/consulta.server.ts",
-          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{"
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
         },
         {
           "id": "consulta_en_base",
@@ -519,7 +519,7 @@
           "text": "La consulta limita por la columna de organización",
           "type": "patron",
           "path": "{route}/consulta.server.ts",
-          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{"
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
         },
         {
           "id": "consulta_en_base",
@@ -814,7 +814,7 @@
           "text": "La consulta limita por la columna de organización",
           "type": "patron",
           "path": "{route}/consulta.server.ts",
-          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{"
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
         },
         {
           "id": "consulta_en_base",
@@ -999,7 +999,7 @@
           "text": "La consulta limita por la columna de organización",
           "type": "patron",
           "path": "{route}/consulta.server.ts",
-          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{"
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
         },
         {
           "id": "consulta_en_base",

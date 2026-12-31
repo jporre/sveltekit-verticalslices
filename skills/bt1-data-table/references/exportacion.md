@@ -29,11 +29,15 @@ const exporter: Exporter<{ misAsignaciones: boolean }> = (peticion, signal) =>
 	});
 ```
 
-y `<DataTable {exporter} …>`. La URL es la de la carpeta de la pantalla (más la ruta base, si el proyecto tiene una). Con `selectable`, la persona puede exportar la selección; sin él, todas las coincidencias. Para un límite menor, pasa `exportLimit` y usa la misma cifra en la ruta.
+y `<DataTable {exporter} …>`. Sin `exporter`, la tabla no ofrece exportar.
+
+El servidor siempre rechaza a quien no tiene el permiso. Además, si el proyecto permite que la página conozca los permisos de la sesión (datos de sesión o una función remota), pasa la propiedad solo a quien lo tiene: `<DataTable exporter={permisos.exportar ? exporter : undefined} …>`. Si el proyecto no lo permite, el botón queda visible y la ruta responde 403; dilo en el informe.
+
+La URL es la de la carpeta de la pantalla (más la ruta base, si el proyecto tiene una). Con `selectable`, la persona puede exportar la selección; sin él, todas las coincidencias. Para un límite menor, pasa `exportLimit` y usa la misma cifra en la ruta.
 
 ## exportar/+server.ts
 
-En `src/routes/<feature>/exportar/+server.ts`. El guard de `hooks.server.ts` debe cubrir la ruta. Exportar exige su propio permiso y la organización sale de la sesión.
+En `src/routes/<feature>/exportar/+server.ts`. La ruta comprueba la sesión y el permiso dentro de su propio código: responde 401 sin sesión y 403 sin permiso. Déjala fuera de la redirección a la página de entrada de `hooks.server.ts`: con una redirección, la tabla descargaría esa página. Si `requirePermission` del proyecto redirige en vez de responder, comprueba antes en la ruta y responde con `error(401)` o `error(403)`. Exportar exige su propio permiso y la organización sale de la sesión.
 
 ```ts
 import { error } from '@sveltejs/kit';

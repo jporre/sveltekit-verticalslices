@@ -62,7 +62,7 @@ Toda fila tiene `id` (texto o número), único y estable. Es la clave de selecci
 | `nullable` | Agrega la condición «Sin valor» y deja los nulos al final. Decláralo solo donde la base admite nulos. |
 | `hidden`, `locked` | Oculta al inicio; no se puede ocultar. |
 | `action: 'open-aside'` | El valor es un control que abre la ficha. Requiere el snippet `aside`. |
-| `format: (valor, fila) => string` | Texto de la celda cuando el formato por tipo no sirve. |
+| `format: (valor, fila) => string` | Texto de la celda cuando el formato por tipo no sirve. Un valor nulo se muestra vacío: para mostrar una raya, `format: (valor) => String(valor ?? '—')`. |
 | `options: [{ value, label }]` | Opciones fijas de `select` y `multi-select` (catálogos cerrados). Sin ellas, la tabla las pide con `options`. |
 | `match` | Solo con `filter: 'text'`: `contains` (por defecto), `prefix` o `eq`. |
 | `digits` | Decimales de una columna numérica. |

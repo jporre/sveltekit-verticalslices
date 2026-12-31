@@ -2,6 +2,8 @@
 
 `src/routes/<feature>/<feature>.e2e.ts`, junto a la página, con las reglas de `b2-build-feature/references/prueba-navegador.md`. El import de `fixtures.ts` es relativo a la raíz; una ruta dentro de un grupo sube un nivel más.
 
+Los valores de `loginAs` son los que acepta `e2e/fixtures.ts` del proyecto. La prueba de orden usa una columna distinta a la del orden inicial de la tabla: sobre la columna inicial, el primer clic invierte el orden y `aria-sort` no queda en `ascending`.
+
 Datos que la prueba necesita en desarrollo: más de 20 operaciones en la organización del primer usuario, alguna asignada a otra persona, y un segundo usuario de otra organización. Si no existen, créalos en el seed del proyecto.
 
 ```ts

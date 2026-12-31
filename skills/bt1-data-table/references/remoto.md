@@ -34,8 +34,10 @@ export const get_operaciones = query(tableSchema(config), async (q) =>
 export const get_totales = query(totalsSchema(config), async (q) =>
 	consulta.totales(await quien(), q)
 );
-export const get_opciones = query(optionsSchema(config), async (q) =>
-	consulta.opciones(await quien(), q)
+// El cursor de las opciones es una posición: uno alterado responde 400, no 500.
+export const get_opciones = query(
+	optionsSchema(config).refine((q) => /^\d{1,9}$/.test(q.cursor ?? '0'), 'Cursor inválido'),
+	async (q) => consulta.opciones(await quien(), q)
 );
 export const get_seleccion = query(selectionSchema(config), async (q) =>
 	consulta.seleccion(await quien(), q)

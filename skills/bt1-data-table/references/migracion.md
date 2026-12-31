@@ -21,11 +21,21 @@ Corre desde la carpeta de la aplicación (la que tiene `package.json`):
 npm ls svelte @sveltejs/kit zod --depth=0      # o: pnpm ls svelte @sveltejs/kit zod --depth 0
 ```
 
-Debe mostrar Svelte 5.63 o superior, SvelteKit 3.7 o superior y zod 4.6 o superior (ver la matriz en `README.md`, sección «Compatibilidad con @bnexchile/data-table»). Revisa también el motor: PostgreSQL 18 con `drizzle-orm`, o MongoDB 8.
+Debe mostrar Svelte 5.63 o superior, SvelteKit 3.7 o superior y zod 4.6 o superior (ver la matriz en `$PLUGIN_ROOT/README.md`, sección «Compatibilidad con @bnexchile/data-table»).
+
+Revisa también el motor: PostgreSQL 18 con `drizzle-orm`, o MongoDB 8.
+
+```bash
+pnpm ls drizzle-orm mongodb --depth 0     # cuál de los dos usa la aplicación
+```
+
+La versión del servidor se lee con `select version()` en PostgreSQL o `db.version()` en MongoDB, por la conexión que ya usa la aplicación.
 
 Comprobación: cada versión está en el rango. Si una falta, detente y actualiza ese paquete en un commit propio antes de seguir. La receta no sirve con SvelteKit 2 ni Svelte 4.
 
 ### 2. Instalar el paquete
+
+Si `pnpm ls @bnexchile/data-table --depth 0` ya muestra el paquete (instalado o como `workspace:*`), salta el `.npmrc` y la instalación. Sigue en las opciones de `vite.config.ts`.
 
 El paquete se publica en GitHub Packages. En el `.npmrc` de la raíz de la aplicación, sin borrar lo que ya tenga:
 
@@ -72,13 +82,24 @@ compilerOptions: { experimental: { async: true } },
 experimental: { remoteFunctions: true }
 ```
 
-Y registra el tema **una sola vez** en el CSS global, con sus tokens (ver `SKILL.md`, paso 4). Si ya existen, no los repitas.
+El tema: el paquete trae valores por defecto. Si el CSS global ya define alguna variable `--dt-*`, no agregues nada. Si no define ninguna y la aplicación tiene sus propios tokens, regístralos **una sola vez** en el CSS global (ver `SKILL.md`, paso 4).
 
 ### 3. Dejar la pantalla anterior intacta y crear la nueva
 
 Crea `src/routes/<feature>-tabla/` dentro del mismo grupo de rutas que `src/routes/<feature>/`. No edites ni borres ningún archivo de `src/routes/<feature>/`.
 
-Declara el interruptor en `src/env.ts` como variable pública de texto, con `defineEnvVars` de `@sveltejs/kit/env` y `public: true` (`b2-build-feature/references/remote-functions.md`, sección de variables de entorno). Léela desde `$app/env/public`.
+Declara el interruptor en `src/env.ts` como variable pública de texto, con `defineEnvVars` de `@sveltejs/kit/env` y `public: true` (`b2-build-feature/references/remote-functions.md`, sección de variables de entorno). Si `src/env.ts` no existe, créalo. El `schema` deja la variable opcional y apagada por defecto:
+
+```ts
+// src/env.ts
+import { defineEnvVars } from '@sveltejs/kit/env';
+
+export const env = defineEnvVars({
+	PUBLIC_TABLA_NUEVA_OPERACIONES: { public: true, schema: (valor) => valor ?? 'false' }
+});
+```
+
+Léela desde `$app/env/public`.
 
 Localiza el enlace que lleva a la pantalla anterior:
 
@@ -98,14 +119,14 @@ Cambia ese enlace para que apunte a la pantalla nueva solo cuando el interruptor
 
 Ajusta la ruta, el nombre de la variable y la forma de la comparación a lo que declare `src/env.ts`. Con el interruptor apagado, la persona ve el mismo destino de antes.
 
-Comprobación: `git diff --stat` muestra cambios solo en el enlace, `src/env.ts` y la carpeta nueva. `grep -c '<table' src/routes/<feature>/+page.svelte` da el mismo número que antes.
+Comprobación: `git status --short` muestra cambios solo en el enlace, `src/env.ts` y la carpeta nueva (`git diff --stat` no lista los archivos nuevos). `grep -c '<table' src/routes/<feature>/+page.svelte` da el mismo número que antes.
 
 ### 4. Escribir la pantalla nueva
 
 Sigue `SKILL.md`, paso 5, dentro de `src/routes/<feature>-tabla/`:
 
-- `columnas.ts`: `references/columnas.md`. Las columnas salen de la pantalla anterior: el mismo orden, las mismas etiquetas y los mismos formatos.
-- `consulta.server.ts`: `references/postgresql.md` o `references/mongodb.md`. Los filtros de la pantalla anterior pasan a `filters` y `scope`.
+- `columnas.ts`: `references/columnas.md`. Las columnas salen de la pantalla anterior: el mismo orden, las mismas etiquetas y los mismos formatos. Un filtro por columna de la pantalla anterior pasa a `filter` en la columna.
+- `consulta.server.ts`: `references/postgresql.md` o `references/mongodb.md`. Un control propio de la pantalla anterior (un selector de estado sobre la tabla, por ejemplo) va en `toolbarActions` y viaja en `scope`, que el servidor valida.
 - `data.remote.ts`: `references/remoto.md`.
 - `+page.svelte`: `references/pantalla.md`. Usa un `id` nuevo, por ejemplo `id="operaciones.tabla"`, para que las preferencias de la tabla no choquen con otra pantalla.
 - `<feature>-tabla.e2e.ts`: `references/prueba.md`.
@@ -116,7 +137,7 @@ Declara el modo en el bloque `bt1-modo` de `+page.svelte`. Sin ventaja medida, e
 <!--
 bt1-modo
 modo: server
-motivo: requiere-totales
+motivo: sin-medicion
 filas: -
 bytes: -
 cambios: -
@@ -126,38 +147,63 @@ decidido: <yyyy-MM-dd>
 -->
 ```
 
-Usa la razón real de `references/modo.md`. Si la pantalla anterior se descarga completa y el modo sería `client`, la evidencia medida va en ese mismo bloque.
+Usa la razón real de `references/modo.md`: `requiere-totales` solo si la tabla declara `aggregates`. Si la pantalla anterior se descarga completa y el modo sería `client`, la evidencia medida va en ese mismo bloque.
 
-Comprobación: `npx svelte-check` (o `pnpm check`, el script del proyecto) sin errores en la carpeta nueva.
+Comprobación: `pnpm check` (el script del proyecto, o `npx svelte-check`) sin errores en la carpeta nueva.
 
 ### 5. Comparar las dos pantallas con las mismas consultas
 
-Escribe una prueba unitaria temporal en `src/routes/<feature>-tabla/comparar.test.ts` (usa el nombre de prueba unitaria que ya tenga el proyecto). Para cada juego de criterios (sin filtros, con búsqueda, con un filtro, con orden y página 2):
+Escribe una prueba temporal en `src/routes/<grupo>/<feature>-tabla/comparar.test.ts`. La ruta incluye el grupo de rutas si la pantalla está en uno. Usa el nombre de archivo y el ejecutor de pruebas que ya tenga el proyecto.
 
-1. Llama a la consulta anterior con esos criterios.
-2. Llama a `consulta.pagina` de la pantalla nueva con los mismos criterios y la misma organización.
+Para cada juego de criterios (sin filtros, con búsqueda, con un filtro, con orden y página 2):
+
+1. Obtén las filas de la pantalla anterior con esos criterios. Si la pantalla anterior es un `load` que trae todo y filtra en el navegador, llama a su consulta y aplica en la prueba el mismo filtro, orden y corte de página que hace la pantalla.
+2. Llama a `consulta.pagina` y a `consulta.totales` de la pantalla nueva con los mismos criterios y la misma organización.
 3. Compara el total y las filas, en el mismo orden.
 
+`consulta.pagina` devuelve solo filas. El total sale de `consulta.totales`. El criterio `q` lleva todos los campos del contrato:
+
 ```ts
-expect(nueva.total).toBe(antigua.total);
-expect(nueva.rows).toEqual(antigua.rows);
+const q = {
+	mode: 'server' as const,
+	search: '',
+	filters: [],
+	scope: {},
+	sort: [{ key: 'fecha', dir: 'desc' as const }],
+	group: [],
+	path: [],
+	page: { index: 0, size: 50 },
+	measures: []
+};
+const nueva = await consulta.pagina(organizacion, q);
+const { filteredTotal } = await consulta.totales(organizacion, q);
+
+assert.equal(filteredTotal, antigua.total);
+assert.deepEqual(nueva.rows, antigua.rows);
 ```
+
+`page.index` parte de cero. El tipo es `TableQuery`, de `@bnexchile/data-table`.
 
 Si la consulta anterior suma o filtra en JavaScript, la diferencia es el error que se quiere corregir: la nueva tiene la razón solo si la base responde lo mismo para el mismo criterio. Anota cada diferencia y su causa en la descripción del PR.
 
-Corre la prueba: `pnpm test:unit --run src/routes/<feature>-tabla/comparar.test.ts`. Debe pasar. Bórrala antes del commit final del paso 8 o déjala fuera del commit.
+Corre la prueba con el ejecutor del proyecto (`pnpm test:unit --run <archivo>` si existe ese script). Si el proyecto no tiene ejecutor, usa el de Node: `node --test <archivo>`. Para cargar `consulta.server.ts` fuera de SvelteKit, sustituye antes del `await import` el módulo de autenticación y `@bnexchile/data-table` (`defineColumns`) con `registerHooks` de `node:module`.
+
+La prueba debe pasar. Déjala en el commit de migración: es la evidencia de la comparación. Bórrala en el paso 8.
 
 ### 6. Correr las tres comprobaciones
 
-Desde la carpeta de la aplicación:
+Corre antes `pnpm check`. Después, desde la carpeta de la aplicación, con `<base>` igual al commit anterior a la migración:
 
 ```bash
-bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"          # última línea: SLICE_CHECK ok
-bash "$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh" .            # última línea: TABLE_RULES=pass findings=0
+bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" <base>   # última línea: SLICE_CHECK ok
+{ git diff --relative --name-only <base>; git ls-files --others --exclude-standard; } |
+	bash "$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh" . -       # última línea: TABLE_RULES=pass findings=0
 bash "$PLUGIN_ROOT/scripts/browser-check.sh" .                              # última línea: BROWSER_CHECK=pass specs=<n>
 ```
 
-Si `browser-check.sh` falta el archivo de prueba o Playwright, corre primero `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear`.
+Las dos primeras revisan solo los archivos de la migración. Un hallazgo en un archivo que la migración no tocó no la bloquea: anótalo en la descripción del PR.
+
+Si a `browser-check.sh` le falta la configuración de Playwright, corre primero `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear`.
 
 Criterio de paso: `SLICE_CHECK ok`, `TABLE_RULES=pass` y `BROWSER_CHECK=pass` con `specs` mayor que 0. `specs=0` es fallo, no éxito. Corrige la pantalla nueva y repite hasta que las tres pasen. No toques la pantalla anterior para hacerlas pasar.
 

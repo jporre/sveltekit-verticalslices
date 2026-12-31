@@ -1,6 +1,6 @@
 # consulta.server.ts con PostgreSQL y drizzle
 
-Los valores viajan siempre como parámetros y las columnas salen del mapa `COLUMNAS`. Con `pg` sin drizzle, conserva la estructura y escribe cada fragmento como texto con parámetros `$1`, `$2`; los nombres de columna siguen saliendo de un mapa fijo.
+Los valores viajan siempre como parámetros y las columnas salen del mapa `COLUMNAS`. Si el proyecto ya tiene funciones que arman la condición o el orden de esta tabla, reutilízalas en vez de escribir otras. Con `pg` sin drizzle, conserva la estructura y escribe cada fragmento como texto con parámetros `$1`, `$2`; los nombres de columna siguen saliendo de un mapa fijo.
 
 ## Migración para buscar sin tildes ni mayúsculas
 

@@ -46,9 +46,9 @@ Completa desde el pedido y el repo. Pregunta lo que falte en **un único mensaje
 
 Sin regla de organización o de permiso no generes la consulta: es la única pregunta sin valor por defecto. Si la aplicación no tiene organizaciones, la regla puede ser por usuario o «todo quien tenga el permiso», y debe quedar confirmada.
 
-### 3. Modo de ejecución
+### 3. Elegir el modo de ejecución
 
-La pantalla usa `server`: la base resuelve cada consulta.
+Lee `references/modo.md`. El modo por defecto es `server`. `client` exige evidencia medida. La decisión y su evidencia quedan escritas en el archivo de la pantalla.
 
 ### 4. Instalar el paquete y el tema
 
@@ -100,7 +100,7 @@ En `src/routes/<feature>/` (dentro del grupo de rutas que use el proyecto):
 | `columnas.ts` | tipo de la fila, columnas y zona horaria; lo usan pantalla y servidor | `references/columnas.md` |
 | `data.remote.ts` | funciones remotas: guard, esquemas y llamada a la consulta | `references/remoto.md` |
 | `consulta.server.ts` | filtros, búsqueda, orden, página, totales y opciones en la base | `references/postgresql.md` o `references/mongodb.md` |
-| `+page.svelte` | `<Region>` y `<DataTable>` | `references/pantalla.md` |
+| `+page.svelte` | bloque de la decisión de modo, `<Region>` y `<DataTable>` | `references/pantalla.md` |
 | `<feature>.e2e.ts` | prueba en navegador | `references/prueba.md` |
 
 Reglas que no se negocian:
@@ -124,12 +124,13 @@ Reglas que no se negocian:
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
 ```
 
-En el informe final: versión instalada del paquete, motor, ruta, commit y el resultado real de cada comprobación.
+En el informe final: versión instalada del paquete, motor, ruta, commit, modo elegido con su motivo y el resultado real de cada comprobación.
 
 ## Referencias
 
 | Archivo | Cuándo leerlo |
 | --- | --- |
+| `references/modo.md` | Elegir `server` o `client` y dejar la evidencia |
 | `references/columnas.md` | Declarar columnas, filtros, medidas y formatos |
 | `references/remoto.md` | Escribir `data.remote.ts` |
 | `references/postgresql.md` | Consultas con drizzle sobre PostgreSQL |

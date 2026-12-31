@@ -4,6 +4,7 @@
 # El plugin no trae pruebas propias: corre las del repo con Playwright (bash 3.2).
 #
 # Uso:  browser-check.sh [dir] [spec.e2e.ts ...] [--pr <N>]
+#       En un monorepo [dir] es la carpeta de la app (la que tiene package.json).
 #       browser-check.sh [dir] --crear     crea playwright.config.ts, e2e/fixtures.ts y
 #                                          src/lib/components/Region.svelte desde templates/ si faltan,
 #                                          y agrega /test-results/ a .gitignore
@@ -12,11 +13,16 @@
 #   - Con specs: esas (ruta relativa a [dir] o al directorio actual).
 #   - Sin specs: los *.e2e.ts de la carpeta de cada .svelte o *.remote.ts tocado bajo src/routes; si la
 #     carpeta no tiene, sube hasta la primera que tenga, sin salir del feature (no usa la prueba de
-#     src/routes ni la de un grupo «(x)»). Un .svelte o *.remote.ts tocado fuera de src/routes
-#     (un componente compartido) corre todas las pruebas de src/routes.
+#     src/routes ni la de un grupo «(x)»). Un archivo tocado directamente en src/routes o en un grupo
+#     «(x)» (un +layout.svelte) corre todas las pruebas de esa carpeta hacia abajo.
+#     Un .svelte o *.remote.ts tocado fuera de src/routes (un componente compartido) corre todas las
+#     pruebas de src/routes.
+#     columnas.ts, consulta.server.ts y el +server.ts de una carpeta export* o descarg* (fuera de
+#     src/routes/api) cuentan como tocados.
+#     Cambiar la versión de @bnexchile/data-table en package.json corre todas las pruebas de src/routes.
 #     «Tocado» = diferencia contra la base (CI_BASE, o la rama por defecto), cambios sin commit y
 #     archivos nuevos. Un archivo borrado no cuenta.
-#   - El cambio no toca ningún .svelte ni *.remote.ts bajo src: no hay nada que probar (motivo=sin-interfaz).
+#   - El cambio no toca nada de eso ni ningún .svelte ni *.remote.ts bajo src: no hay nada que probar (motivo=sin-interfaz).
 #   - Una carpeta de ruta tocada sin prueba, propia o de su feature: motivo=sin-spec, exit 2.
 #     La prueba se escribe con la pantalla.
 #   - Solo se tocó código compartido y el repo todavía no tiene ninguna prueba: motivo=sin-pantallas (pass).
@@ -24,6 +30,8 @@
 # Servidor: con ./dev.sh (worktree de b1) usa su puerto, exporta E2E_ORIGIN y levanta el servidor
 # si nadie escucha; lo detiene al terminar. Sin dev.sh, el playwright.config del repo decide.
 # Un puerto ocupado por otro checkout es motivo=puerto-ajeno: ese servidor sirve otra rama.
+#
+# Si todas las pruebas quedan saltadas, no se ejecutó ninguna: fail, motivo=sin-pruebas-ejecutadas.
 #
 # Comando por defecto: <pm> exec playwright test <specs> --workers=1 --reporter=line.
 # Otro comando: clave browser_check de .b-pipeline/project.json (recibe los specs como argumentos).
@@ -70,8 +78,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-cd "${dir:-.}" 2>/dev/null && root="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$root" \
+cd "${dir:-.}" 2>/dev/null && repo="$(git rev-parse --show-toplevel 2>/dev/null)" \
   || terminar fail 0 - no-es-repo-git 2
+# En un monorepo el proyecto es la app: la primera carpeta con package.json hacia arriba.
+root="$(pwd -P)"
+while [ "$root" != "$repo" ] && [ ! -f "$root/package.json" ]; do root="$(dirname "$root")"; done
+cd "$root" || terminar fail 0 - no-es-repo-git 2
 i=0
 while [ "$i" -lt "${#specs[@]}" ]; do
   s="${specs[$i]}"
@@ -118,10 +130,16 @@ if [ "${#specs[@]}" -eq 0 ]; then
     fi
   fi
   if [ -z "$base" ] && [ "$sha" != sin-commits ]; then terminar fail 0 - sin-base 2; fi
+  mb=""
+  [ -n "$base" ] && mb="$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")"
   tocados="$({
-    [ -n "$base" ] && g diff --name-only --diff-filter=d "$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")" 2>/dev/null
-    g ls-files --others --exclude-standard
-  } | grep -E '^src/.*(\.svelte|\.remote\.ts)$' | sort -u)"
+    {
+      [ -n "$mb" ] && g diff --name-only --relative --diff-filter=d "$mb" 2>/dev/null
+      g ls-files --others --exclude-standard
+    } | grep '^src/' | bp_ui_files
+    # Otra versión del paquete cambia todas las tablas: cuenta como código compartido.
+    [ -n "$mb" ] && g diff -U0 "$mb" -- package.json 2>/dev/null | grep -qE '^[+-][[:space:]]*"@bnexchile/data-table"' && echo package.json
+  } | sort -u)"
   [ -n "$tocados" ] || terminar pass 0 - sin-interfaz
 
   sin_prueba=""; compartido=0
@@ -129,6 +147,20 @@ if [ "${#specs[@]}" -eq 0 ]; then
     [ -n "$f" ] || continue
     case "$f" in src/routes/*) ;; *) compartido=1; continue ;; esac
     inicio="$(dirname "$f")"; d="$inicio"; hallado=""
+    # Un archivo directo de src/routes o de un grupo «(x)» (un +layout) es de todas las pantallas de abajo.
+    case "$(basename "$inicio")" in
+      routes|\(*\))
+        abajo="$(find "$inicio" -name '*.e2e.ts' 2>/dev/null | sort)"
+        if [ -n "$abajo" ]; then
+          while IFS= read -r s; do agregar "$s"; done <<ABAJO
+$abajo
+ABAJO
+        else
+          sin_prueba="$sin_prueba
+$inicio"
+        fi
+        continue ;;
+    esac
     while [ "$d" != src ] && [ "$d" != . ]; do
       if ls "$d"/*.e2e.ts >/dev/null 2>&1; then hallado="$d"; break; fi
       d="$(dirname "$d")"
@@ -209,5 +241,10 @@ if [ -z "${E2E_ORIGIN:-}" ] && [ -x ./dev.sh ]; then
 fi
 
 if bash -c "$cmd \"\$@\"" browser-check "${specs[@]}" >"$log" 2>&1; then st=pass; else st=fail; fi
+# Saltar todas las pruebas termina en 0: eso es no haber probado nada.
+motivo=""
+if [ "$st" = pass ] && grep -qE '^ *[0-9]+ (skipped|did not run)' "$log" && ! grep -qE '^ *[0-9]+ (passed|flaky)' "$log"; then
+  st=fail; motivo=sin-pruebas-ejecutadas
+fi
 [ "$st" = fail ] && grep -vE '^\[WebServer\] *$|^$' "$log" | tail -n 40
-terminar "$st" $(($(date +%s) - t0)) "$log"
+terminar "$st" $(($(date +%s) - t0)) "$log" "$motivo"

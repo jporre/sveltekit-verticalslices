@@ -23,8 +23,16 @@
 #   bp_project <clave> [default] [dir]  valor de .b-pipeline/project.json
 #                                      (pm, worktree_port_start, base_branch...)
 #                                      o el default.
+#   bp_ui_files                        filtra de stdin las rutas que exigen prueba en navegador.
 #   bp_pm [dir]                        package manager: project.json > campo
 #                                      packageManager > lockfile > pnpm.
+
+# Filtra de stdin las rutas que cambian lo que una pantalla muestra o entrega: exigen prueba en
+# navegador (browser-check.sh y pr-context.sh).
+bp_ui_files() {
+  grep -E '(^|/)src/(.*(\.svelte|\.remote\.ts)|routes/(.*/)?((columnas|consulta\.server)\.ts|(export|descarg)[^/]*/\+server\.ts))$' \
+    | grep -vE '(^|/)src/routes/(.*/)?api/.*\+server\.ts$'
+}
 
 # set estricto solo al ejecutar directo (selftest); al sourcear NO se impone
 # set -e/-u al caller (los snippets de SKILL.md corren sin modo estricto).

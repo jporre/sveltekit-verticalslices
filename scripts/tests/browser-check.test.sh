@@ -100,6 +100,15 @@ echo a >"$r/src/routes/(app)/ventas/ventas.e2e.ts"; commit "$r" prueba
 : >"$BC_LOG"; correr bash "$B" "$r"
 check "feature dentro de un grupo: corre su prueba" "$([ "$rc" = 0 ] && grep -q 'specs=src/routes/(app)/ventas/ventas.e2e.ts$' "$BC_LOG"; echo $?)"
 
+echo a >"$r/src/routes/(app)/+layout.svelte"; commit "$r" diseno
+: >"$BC_LOG"; correr bash "$B" "$r"
+check "diseño de un grupo: corre todas las pruebas del grupo" "$([ "$rc" = 0 ] && es 'specs=3 ' && grep -q 'otra.e2e.ts' "$BC_LOG" && grep -q 'grupo.e2e.ts' "$BC_LOG" && ! grep -q 'raiz.e2e.ts' "$BC_LOG"; echo $?)"
+git -C "$r" checkout -q -b feat/grupo-vacio main
+mkdir -p "$r/src/routes/(vacio)"
+echo a >"$r/src/routes/(vacio)/+layout.svelte"; commit "$r" vacio
+correr bash "$B" "$r"
+check "diseño de un grupo sin ninguna prueba: sin-spec" "$([ "$rc" = 2 ] && es 'motivo=sin-spec$'; echo $?)"
+
 git -C "$r" checkout -q -b feat/compartido main
 mkdir -p "$r/src/lib/components"
 echo a >"$r/src/lib/components/Caja.svelte"; commit "$r" caja
@@ -134,6 +143,17 @@ correr env CI_BASE=feat/vacio bash "$B" "$r"
 check "solo código compartido y ninguna prueba en el repo: sin-pantallas" "$([ "$rc" = 0 ] && es 'motivo=sin-pantallas$'; echo $?)"
 git -C "$r" checkout -q feat/y
 
+cat >"$r/doble.sh" <<'DOBLE'
+#!/usr/bin/env bash
+printf '\n  2 skipped\n'
+DOBLE
+correr bash "$B" "$r" "$r/src/routes/pedidos/pedidos.e2e.ts"
+check "todas las pruebas saltadas: cero ejecutadas es fail" "$([ "$rc" = 1 ] && es '^BROWSER_CHECK=fail specs=1 .*motivo=sin-pruebas-ejecutadas$'; echo $?)"
+printf '#!/usr/bin/env bash\nprintf "  1 skipped\\n  3 passed (2s)\\n"\n' >"$r/doble.sh"
+correr bash "$B" "$r" "$r/src/routes/pedidos/pedidos.e2e.ts"
+check "algunas saltadas y otras en verde: pass" "$([ "$rc" = 0 ] && es '^BROWSER_CHECK=pass '; echo $?)"
+git -C "$r" checkout -q -- doble.sh
+
 correr bash "$B" "$r" --bogus
 check "argumento desconocido: exit 2" "$([ "$rc" = 2 ] && es 'motivo=argumento-desconocido$'; echo $?)"
 
@@ -145,6 +165,52 @@ correr bash "$B" "$r" --crear
 check "--crear deja config, fixtures, Region y el ignore de test-results" "$([ "$rc" = 0 ] && es '^BROWSER_CREADO=' && [ -f "$r/playwright.config.ts" ] && [ -f "$r/e2e/fixtures.ts" ] && [ -f "$r/src/lib/components/Region.svelte" ] && grep -q '^/test-results/$' "$r/.gitignore"; echo $?)"
 correr bash "$B" "$r" --crear
 check "--crear no pisa lo que existe" "$([ "$rc" = 0 ] && es 'ya-existe'; echo $?)"
+
+tb="$TMP/tabla"
+git init -q -b main "$tb"
+mkdir -p "$tb/.b-pipeline" "$tb/src/routes/ops"
+cp "$r/doble.sh" "$tb/doble.sh"
+printf '{ "browser_check": "./doble.sh" }\n' >"$tb/.b-pipeline/project.json"
+printf '{\n  "dependencies": {\n    "@bnexchile/data-table": "^1.0.0"\n  }\n}\n' >"$tb/package.json"
+echo a >"$tb/src/routes/ops/+page.svelte"
+echo a >"$tb/src/routes/ops/ops.e2e.ts"
+commit "$tb" base
+git -C "$tb" checkout -q -b feat/x
+echo a >"$tb/src/routes/ops/columnas.ts"
+echo a >"$tb/src/routes/ops/consulta.server.ts"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "columnas o consulta de una tabla: corre la prueba de la pantalla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/ops/ops.e2e.ts$' "$BC_LOG"; echo $?)"
+git -C "$tb" clean -qfd
+mkdir -p "$tb/src/routes/ops/exportar" "$tb/src/routes/api/export"
+echo a >"$tb/src/routes/ops/exportar/+server.ts"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "solo la ruta de exportación: corre la prueba de la pantalla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/ops/ops.e2e.ts$' "$BC_LOG"; echo $?)"
+git -C "$tb" clean -qfd
+mkdir -p "$tb/src/routes/api/export"
+echo a >"$tb/src/routes/api/export/+server.ts"
+correr bash "$B" "$tb"
+check "un +server.ts bajo api no es interfaz" "$([ "$rc" = 0 ] && es 'motivo=sin-interfaz$'; echo $?)"
+git -C "$tb" clean -qfd
+sed 's/1\.0\.0/1.1.0/' "$tb/package.json" >"$tb/p" && mv "$tb/p" "$tb/package.json"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "otra versión del paquete: corre las pruebas de tabla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q 'ops.e2e.ts' "$BC_LOG"; echo $?)"
+
+m="$TMP/mono"
+git init -q -b main "$m"
+mkdir -p "$m/.b-pipeline" "$m/apps/uno/src/routes/pedidos"
+cp "$r/doble.sh" "$m/apps/uno/doble.sh"
+printf '{ "browser_check": "./doble.sh" }\n' >"$m/.b-pipeline/project.json"
+printf '{ "name": "mono" }\n' >"$m/package.json"
+printf '{ "name": "uno" }\n' >"$m/apps/uno/package.json"
+commit "$m" base
+git -C "$m" checkout -q -b feat/x
+echo a >"$m/apps/uno/src/routes/pedidos/+page.svelte"
+echo a >"$m/apps/uno/src/routes/pedidos/pedidos.e2e.ts"
+commit "$m" pantalla
+: >"$BC_LOG"; correr bash "$B" "$m/apps/uno"
+check "monorepo: corre las pruebas de la app indicada" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/pedidos/pedidos.e2e.ts$' "$BC_LOG"; echo $?)"
+correr bash "$B" "$m/apps/uno" --crear
+check "monorepo: --crear deja los archivos en la app" "$([ "$rc" = 0 ] && [ -f "$m/apps/uno/playwright.config.ts" ] && [ -f "$m/apps/uno/e2e/fixtures.ts" ] && [ ! -e "$m/playwright.config.ts" ]; echo $?)"
 
 correr bash "$B" "$TMP"
 check "fuera de un repo git: exit 2" "$([ "$rc" = 2 ] && es 'motivo=no-es-repo-git$'; echo $?)"

@@ -63,7 +63,7 @@ El worktree queda en `<carpeta padre>/worktrees/<KEY-N>-<slug-corto>`. Desde aqu
 
 ### 4. Implementar
 
-Lee `references/carril.md` y cúmplelo. Para el cómo: `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (una pantalla son dos archivos: `+page.svelte` y `data.remote.ts`; sin `load` ni form actions; cada bloque de datos en su región; prueba de navegador junto a la pantalla). Una tabla de datos usa el skill `bt1-data-table`. Respeta el layout que el repo ya usa.
+Lee `references/carril.md` y cúmplelo. Para el cómo: `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (una pantalla son dos archivos: `+page.svelte` y `data.remote.ts`; sin `load` ni form actions; cada bloque de datos en su región; prueba de navegador junto a la pantalla). Una tabla de datos se arma con `@bnexchile/data-table` por medio del skill `bt1-data-table`: nunca se copian componentes de tabla al repo. Respeta el layout que el repo ya usa.
 
 Mientras editas corre solo los tests de los archivos tocados: `pnpm test:unit related --run <archivos>`.
 
@@ -75,6 +75,7 @@ bash "$PLUGIN_ROOT/scripts/local-ci.sh" "$WORKTREE" cambio     # límite de 10 m
 bash "$PLUGIN_ROOT/scripts/browser-check.sh" "$WORKTREE"       # navegador real, solo las pantallas tocadas
 ```
 
+- Si el cambio toca una pantalla con `@bnexchile/data-table`, corre además `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh"` desde la carpeta de la aplicación (`SLICE_CHECK ok`) y `bash "$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh" "$WORKTREE"` (`TABLE_RULES=pass`). `check-slice.sh` rechaza una tabla hecha a mano; `table-rules.sh` rechaza orden, filtro o suma en el navegador. Las dos son arreglos del mismo PR.
 - `LOCAL_CI=pass` y `BROWSER_CHECK=pass` → paso 6. Guarda las dos líneas completas.
 - `BROWSER_CHECK=fail` → la salida trae la aserción que falló. Corrige la pantalla, haz commit y corre los dos comandos de nuevo. `motivo=sin-spec`: falta el `.e2e.ts` de una carpeta tocada; escríbelo. `motivo=sin-playwright`: prepara el repo como dice `b2-build-feature/references/prueba-navegador.md` (sección «Preparación del repo»), en este mismo PR.
 - `motivo=sin-interfaz` → el cambio no toca pantallas; la línea queda en `pass` y va igual al PR.

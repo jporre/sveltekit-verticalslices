@@ -77,7 +77,7 @@ Lee el output completo. El script entrega:
 - **PR_COMMITS**: historial de commits
 - **PR_CHECKS**: `HEAD_SHA=` del último commit, la línea `LOCAL_CI=...` y la línea `BROWSER_CHECK=...` del cuerpo del PR, y `TOCA_UI=... BROWSER_OK=...`. Alimenta el punto 6 del Área 1.
 - **CLASSIFY_FILES**: archivos clasificados por tipo (LOAD_SERVER, REMOTE_FUNCTION, API_ENDPOINT, SVELTE_COMPONENT, etc.)
-- **GATE_FINDINGS**: líneas `- **SEVERIDAD**:` ya formateadas de los gates mecánicos (fix sin test; pantalla sin prueba de navegador en verde) — se copian tal cual.
+- **GATE_FINDINGS**: líneas `- **SEVERIDAD**:` ya formateadas de los gates mecánicos (fix sin test; pantalla sin prueba de navegador en verde; reglas de tabla, con su línea `TABLE_RULES=`) — se copian tal cual.
 - **FIX_REGRESSION_GATE**: `FIX_WITHOUT_TEST=true|false` — true cuando el PR es `fix/*` y el diff no toca ningún archivo `.(test|spec|e2e).` (gate de regresión; ver Área 2)
 - **CHANGED_SYMBOLS**: símbolos exportados del diff (líneas `NEW:` / `MODIFIED:` / `REMOVED:`, best-effort). Alimenta el punto 6 del Área 2 y el paso 2 del Área 5.
 
@@ -134,7 +134,7 @@ Evalúa el PR como documento, no el código:
 3. **Referencia a la tarea**: ¿El título empieza con `KEY-N`, o el body menciona el issue (`#N`)?
 4. **Scope**: ¿El PR tiene un scope razonable? (no mezcla múltiples features o fixes inconexos)
 5. **Commits**: ¿Los mensajes de commit son informativos? ¿Cada commit es atómico?
-6. **Verificación** (sección `PR_CHECKS`): sin línea `LOCAL_CI=pass`, con `LOCAL_CI=fail`, o con `sha=` distinto de `HEAD_SHA`, es BLOCKER. Un PR con `TOCA_UI=true` y `BROWSER_OK=false` es BLOCKER: ese finding ya viene en `GATE_FINDINGS`, no lo dupliques. El revisor no corre tests, build ni navegador.
+6. **Verificación** (sección `PR_CHECKS`): sin línea `LOCAL_CI=pass`, con `LOCAL_CI=fail`, o con `sha=` distinto de `HEAD_SHA`, es BLOCKER. Una pantalla solo se aprueba con `BROWSER_CHECK=pass` y `specs` mayor que 0: cero pruebas ejecutadas no acredita. Un PR con `TOCA_UI=true` y `BROWSER_OK=false` es BLOCKER: ese finding ya viene en `GATE_FINDINGS`, no lo dupliques. El revisor no corre tests, build ni navegador.
 7. **La prueba de navegador prueba algo** (solo con `TOCA_UI=true`): el `.e2e.ts` del diff llama `pantallaSana(page)` después de cargar y ejercita cada operación que el PR agrega o cambia. Una prueba que solo abre la página es WARNING.
 
 En un PR ajeno, body vacío o placeholder es BLOCKER.
@@ -159,13 +159,15 @@ bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" "$(gh pr view
 Cada `VIOLATION` es un finding BLOCKER: cópialo con su archivo. Cada `WARNING` del script se confirma leyendo la línea; si es real, es finding WARNING.
 El juicio LLM cubre lo que el script no ve (duplicación, indirección, código muerto).
 
-**Gate mecánico (fix sin test):** copiar las líneas de `GATE_FINDINGS` del contexto TAL CUAL al reporte (`(ninguno)` = sin findings). No re-derivarlas.
+**Gates mecánicos:** copiar las líneas de `GATE_FINDINGS` del contexto TAL CUAL al reporte (`(ninguno)` = sin findings). No re-derivarlas.
+
+**Reglas de tabla** (pantallas con `@bnexchile/data-table`): `pr-context.sh` ya corrió `scripts/table-rules.sh` sobre el último commit del PR. Copia también su línea `TABLE_RULES=` al principio de una línea de esta área: con `TABLE_RULES=fail`, `verdict.sh` no deja aprobar. Las reglas, sus ejemplos y la corrección están en `references/table-rules.md`; léelo solo si hay un hallazgo o si el diff toca la consulta o la exportación de una tabla (el script no ve lo que se arma fuera de la carpeta de la pantalla).
 
 Evalúa:
 
 1. **Simplicidad (lente de la escalera perezosa)**: ¿El código es directo o hay sobre-ingeniería? Lente — ¿pasaron de largo un peldaño que aguantaba? (¿una abstracción nueva donde la stdlib/SvelteKit/una dep ya instalada bastaba? ¿un service layer para CRUD simple? ¿una dependencia nueva para lo que son unas líneas?). Banderas concretas:
    - **Indirección innecesaria** (el antipatrón que más molesta): `query → función → abstracción Drizzle → otra función → query`. La remote function debe hacer la query Drizzle directo; cada salto intermedio sin lógica real es WARNING.
-   - **SQL-first**: PostgreSQL procesa, la página lee con `{const x = $derived(await get_x({ ...filtros }))}` dentro de una región. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` (conjunto con tope explorado en el navegador).
+   - **SQL-first**: PostgreSQL procesa, la página lee con `{const x = $derived(await get_x({ ...filtros }))}` dentro de una región. Cada «Señal de revisión» de `../b2-build-feature/references/sql-first.md` presente en el diff es WARNING (BLOCKER la de inyección de SQL). Excepción: la tabla de `bt1-data-table` en modo `client` con evidencia acreditada (el paquete explora la copia completa; el código de la pantalla no la procesa).
    - **Abstracción de una sola implementación**: interfaz/factory/wrapper con un solo uso → WARNING (borrarlo simplifica).
    - **Helpers que envuelven una llamada**: una función que solo reenvía a otra → inline.
    - **Prosa de más**: comentarios que explican el QUÉ (el código ya lo dice), docstrings de párrafos, comentarios que referencian el task/PR. SUGGESTION para borrarlos. Un atajo deliberado se anota en la documentación del feature, no en el código.
@@ -240,7 +242,7 @@ La lista inline de abajo es la fuente canónica; `references/sveltekit-antipatte
 14. `*.remote.ts` bajo `src/lib/`; nombre que no identifica la operación en la telemetría (`get_data`, `load_all`): debe ser `verbo_sustantivo` único
 15. `$lib/...` (ahora `#lib/...` con extensión), `$env/*` y `$app/environment` (ahora `$app/env`), `json()` (ahora `Response.json`)
 16. `try/catch` envolviendo `error()` o `redirect()`; `error(400, { message, code })` (ahora `error(400, 'mensaje', { code })`)
-17. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta (excepción: la tabla de `bt1-data-table`)
+17. Filas procesadas en JavaScript (`.filter`, `.reduce`, `.sort`, sumas, porcentajes) en vez de en la consulta. En pantallas con `@bnexchile/data-table` rigen las reglas de `references/table-rules.md` (BLOCKER)
 
 Los patrones 5 a 17 son al menos WARNING (BLOCKER si causan un bug o si `check-slice.sh` los marcó `VIOLATION`).
 

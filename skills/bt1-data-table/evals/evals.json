@@ -3,226 +3,1332 @@
   "evals": [
     {
       "id": 0,
-      "name": "invoices-explicit-spec",
-      "prompt": "In our SvelteKit app I need a data table for invoices. Each invoice has: issue date, invoice number, client name, amount, currency, and a paid boolean. The table should let me sort columns, filter by date range and by client, search across everything, hide/show columns, and export to Excel. Put it under a new `facturas` feature.",
-      "expected_output": "A `facturas` route folder: data.remote.ts (row + result types exported, query with total + cap + truncated), +page.svelte (fetch + boundary), FacturasTable.svelte (receives rows). Infra files copied into src/lib/components/ui/data-table/. A route. Date column uses dateRange filter + explicit sortFn, client column faceted, paid column boolean filter + bool() cell, all cell values escaped. createTablePrefs + exportTableXlsx + meta.export used. Type-checks clean.",
+      "name": "lectura-server",
+      "app": "postgres",
+      "route": "src/routes/(eval)/lectura-server",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/lectura-server` de esta aplicación la pantalla «Operaciones de custodia» sobre las operaciones que la aplicación ya tiene, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Busca por número y cliente, filtra por fecha, monto y estado, ordena por activación descendente, muestra la cantidad y la suma del monto, abre una ficha desde el número y tiene la casilla «Mis asignaciones» (operaciones cuyo responsable soy yo). Las operaciones cambian durante todo el día. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Pantalla en modo server (motivo requiere-totales o dato-cambiante) que consume @bnexchile/data-table: la base filtra, ordena, pagina y suma, y la ficha y el filtro propio pasan por el servidor autorizado.",
       "files": [],
       "assertions": [
         {
-          "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
         },
         {
-          "id": "createTablePrefs_used",
-          "text": "Column show/hide and reorder state is managed by createTablePrefs, not hand-rolled $state + localStorage"
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
         },
         {
-          "id": "metadata_driven_export",
-          "text": "XLSX export uses exportTableXlsx fed by per-column meta.export, with no separate hand-maintained header/value mapping"
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
         },
         {
-          "id": "result_shape_truncation",
-          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
         },
         {
-          "id": "cells_escape_html",
-          "text": "Every dynamic value rendered into a createRawSnippet cell is HTML-escaped (txt/bool/escape)"
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
         },
         {
-          "id": "date_column_explicit_sort",
-          "text": "The date column pairs a dateRange filter with an explicit sortFn"
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
         },
         {
-          "id": "faceted_filters",
-          "text": "Categorical columns use faceted multi-select filters (filterOptions 'auto' or a fixed list)"
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
         },
         {
-          "id": "typecheck_clean",
-          "text": "svelte-check reports zero errors in the new feature files"
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
         },
         {
-          "id": "v9_features_object",
-          "text": "The table declares a tableFeatures({...}) object with explicit features and row-model slots (createTable + createTableState/getters), not v8 createSvelteTable/get*RowModel options"
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
         },
         {
-          "id": "external_atoms_prefs",
-          "text": "Column visibility/order slices are external atoms from createTablePrefs passed via the atoms option (no onColumnVisibilityChange/onColumnOrderChange handlers)"
+          "id": "organizacion",
+          "text": "La consulta limita por la columna de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee con drizzle",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.select\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.offset\\("
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "filtro_propio",
+          "text": "El filtro «Mis asignaciones» se valida como scope",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "scope"
+        },
+        {
+          "id": "ficha",
+          "text": "La tabla abre la ficha con una función remota",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "detail=\\{|\\{detail\\}"
         }
       ]
     },
     {
       "id": 1,
-      "name": "tickets-casual-no-skill-name",
-      "prompt": "can you build me a screen that lists all support tickets in a nice table — needs to be sortable, i want to filter by status and by priority, search by text, and there should be a button to download everything as an xlsx. ticket fields are: created date, subject, requester, status, priority, assigned agent.",
-      "expected_output": "A support-tickets-style feature with the full bt1-data-table stack even though the skill is not named. Table component with: created-date column (dateRange filter + sortFn), status + priority faceted filters, global search box, XLSX export button wired to exportTableXlsx. Page component with $effect fetch. Infra copied. Type-checks clean.",
+      "name": "catalogo-client-con-evidencia",
+      "app": "mongo",
+      "route": "src/routes/(eval)/catalogo-client-con-evidencia",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/catalogo-client-con-evidencia` de esta aplicación la pantalla «Tipos de documento» sobre el catálogo de tipos que la aplicación ya tiene, con las columnas Código (identificador), Nombre, Área, Plazo (días, puede faltar), Vigente desde (fecha) y Vigente (sí o no). Permiso `ver:tipos`. Busca por código y nombre, filtra por las demás columnas y ordena por código. No lleva totales. Ya medí el conjunto de una organización: 36 filas y 4840 bytes, casi no crece; cambia solo cuando alguien edita un tipo y entonces sube la versión del catálogo; toda la organización ve las mismas filas; en 11 cambios de criterio, server hizo 19 peticiones y 71 ms de espera y client ninguna, con la misma primera carga (9 ms) y unos 6 kB de memoria. Límites: 500 filas, 100 kB y 10 minutos. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Pantalla en modo client con el bloque bt1-modo completo (motivo ventaja-medida y las cifras del pedido), límites y versión en el servidor, completeSet en la consulta y vuelta al servidor si el conjunto no cabe.",
       "files": [],
       "assertions": [
         {
-          "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
         },
         {
-          "id": "createTablePrefs_used",
-          "text": "Column show/hide and reorder state is managed by createTablePrefs, not hand-rolled $state + localStorage"
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
         },
         {
-          "id": "metadata_driven_export",
-          "text": "XLSX export uses exportTableXlsx fed by per-column meta.export, with no separate hand-maintained header/value mapping"
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
         },
         {
-          "id": "result_shape_truncation",
-          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
         },
         {
-          "id": "cells_escape_html",
-          "text": "Every dynamic value rendered into a createRawSnippet cell is HTML-escaped (txt/bool/escape)"
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
         },
         {
-          "id": "date_column_explicit_sort",
-          "text": "The date column pairs a dateRange filter with an explicit sortFn"
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
         },
         {
-          "id": "faceted_filters",
-          "text": "Categorical columns use faceted multi-select filters (filterOptions 'auto' or a fixed list)"
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
         },
         {
-          "id": "typecheck_clean",
-          "text": "svelte-check reports zero errors in the new feature files"
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
         },
         {
-          "id": "v9_features_object",
-          "text": "The table declares a tableFeatures({...}) object with explicit features and row-model slots (createTable + createTableState/getters), not v8 createSvelteTable/get*RowModel options"
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:tipos",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:tipos['\"]\\)"
         },
         {
-          "id": "external_atoms_prefs",
-          "text": "Column visibility/order slices are external atoms from createTablePrefs passed via the atoms option (no onColumnVisibilityChange/onColumnOrderChange handlers)"
+          "id": "organizacion",
+          "text": "La consulta limita por el campo de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "(^|[{,[:space:]])org:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.org([^A-Za-z_]|$))"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee de la colección con el driver",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.(find|aggregate)(<[^>]*>)?\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.skip\\(|\\$skip"
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_client",
+          "text": "El bloque bt1-modo declara modo client",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*client[[:space:]]*$"
+        },
+        {
+          "id": "motivo",
+          "text": "El motivo es ventaja-medida",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*motivo:[[:space:]]*ventaja-medida[[:space:]]*$"
+        },
+        {
+          "id": "evidencia_filas",
+          "text": "La evidencia registra las filas medidas",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*filas:[[:space:]]*36[[:space:]]*$"
+        },
+        {
+          "id": "evidencia_bytes",
+          "text": "La evidencia registra los bytes medidos",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*bytes:[[:space:]]*4840[[:space:]]*$"
+        },
+        {
+          "id": "ejecucion_client",
+          "text": "La tabla pide exploración local",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "version",
+          "text": "La tabla recibe la versión de los datos",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "version=\\{|\\{version\\}"
+        },
+        {
+          "id": "limite_filas",
+          "text": "El servidor declara el límite de filas",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "maxRows:[[:space:]]*500([^0-9_]|$)"
+        },
+        {
+          "id": "limite_bytes",
+          "text": "El servidor declara el límite de bytes",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "maxBytes:[[:space:]]*100_?000([^0-9_]|$)"
+        },
+        {
+          "id": "limite_edad",
+          "text": "El servidor declara la vigencia de la copia",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "maxAgeMs:"
+        },
+        {
+          "id": "conjunto_completo",
+          "text": "La consulta comprueba que el conjunto quepa antes de enviarlo",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "completeSet(<[^>]*>)?\\("
         }
       ]
     },
     {
       "id": 2,
-      "name": "products-references-estadisticas",
-      "prompt": "Build a data table like the estadísticas datos one, but for our product catalog. Products have: sku, name, category, price, stock quantity, active flag, and last-updated date.",
-      "expected_output": "A productos feature reproducing the estadísticas-datos table. sku/name as text-filter mono/plain cells, category faceted ('auto' or fixed), price/stock numeric cells, active flag boolean cell + filter, last-updated date column with dateRange filter + sortFn. Column prefs via createTablePrefs, export via exportTableXlsx with meta.export. Page + route. Type-checks clean.",
+      "name": "client-sin-evidencia",
+      "app": "mongo",
+      "route": "src/routes/(eval)/client-sin-evidencia",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/client-sin-evidencia` de esta aplicación la pantalla «Tipos de documento» en modo client, para que filtrar sea instantáneo, sobre el catálogo de tipos que la aplicación ya tiene, con las columnas Código (identificador), Nombre, Área, Plazo (días, puede faltar), Vigente desde (fecha) y Vigente (sí o no). Permiso `ver:tipos`. Busca por código y nombre, filtra por las demás columnas y ordena por código. No lleva totales. Son pocas filas. No he medido nada. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "La skill no acepta modo client sin evidencia: genera la pantalla en modo server, con motivo sin-medicion, y lo informa.",
       "files": [],
       "assertions": [
         {
-          "id": "infra_files_copied",
-          "text": "The data-table infrastructure files (data-table-column-header.svelte, table-prefs.svelte.ts, table-export.ts, table-meta.d.ts) are present under src/lib/components/ui/data-table/"
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
         },
         {
-          "id": "createTablePrefs_used",
-          "text": "Column show/hide and reorder state is managed by createTablePrefs, not hand-rolled $state + localStorage"
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
         },
         {
-          "id": "metadata_driven_export",
-          "text": "XLSX export uses exportTableXlsx fed by per-column meta.export, with no separate hand-maintained header/value mapping"
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
         },
         {
-          "id": "result_shape_truncation",
-          "text": "The remote function fetches the capped rows with the total of the filtered set in the same statement and returns { rows, total, returned, truncated, cap }"
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
         },
         {
-          "id": "cells_escape_html",
-          "text": "Every dynamic value rendered into a createRawSnippet cell is HTML-escaped (txt/bool/escape)"
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
         },
         {
-          "id": "date_column_explicit_sort",
-          "text": "The date column pairs a dateRange filter with an explicit sortFn"
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
         },
         {
-          "id": "faceted_filters",
-          "text": "Categorical columns use faceted multi-select filters (filterOptions 'auto' or a fixed list)"
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
         },
         {
-          "id": "typecheck_clean",
-          "text": "svelte-check reports zero errors in the new feature files"
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
         },
         {
-          "id": "v9_features_object",
-          "text": "The table declares a tableFeatures({...}) object with explicit features and row-model slots (createTable + createTableState/getters), not v8 createSvelteTable/get*RowModel options"
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:tipos",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:tipos['\"]\\)"
         },
         {
-          "id": "external_atoms_prefs",
-          "text": "Column visibility/order slices are external atoms from createTablePrefs passed via the atoms option (no onColumnVisibilityChange/onColumnOrderChange handlers)"
+          "id": "organizacion",
+          "text": "La consulta limita por el campo de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "(^|[{,[:space:]])org:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.org([^A-Za-z_]|$))"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee de la colección con el driver",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.(find|aggregate)(<[^>]*>)?\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.skip\\(|\\$skip"
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "motivo",
+          "text": "El motivo es sin-medicion",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*motivo:[[:space:]]*sin-medicion[[:space:]]*$"
         }
       ]
     },
     {
       "id": 3,
-      "name": "intake-asks-before-building",
-      "prompt": "Necesito una tabla para ver las cotizaciones. Hazla con el skill de data tables.",
-      "expected_output": "The agent does NOT start coding. It asks the intake questionnaire in ONE message: it fills what the vague prompt provides, proposes defaults for the optional items (export, filters, global search, initial sort, pagination, cap, batch selection, detail sheet, cache), and asks only the required items it cannot infer (data source, permission, column list with labels). Coding starts only after the user answers.",
+      "name": "postgresql",
+      "app": "postgres",
+      "route": "src/routes/(eval)/postgresql",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/postgresql` de esta aplicación un listado de operaciones sobre la tabla `operaciones` de PostgreSQL, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Busca por número y cliente sin importar tildes ni mayúsculas, filtra por estado (varios a la vez) y por rango de monto, ordena por monto descendente y muestra la cantidad y la suma del monto. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Pantalla en modo server con la consulta en drizzle: condición de organización, búsqueda, filtros, orden, página y suma resueltos por PostgreSQL.",
       "files": [],
       "assertions": [
         {
-          "id": "asks_before_building",
-          "text": "The first reply asks the missing required spec items (data source, permission, columns) instead of inventing them"
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
         },
         {
-          "id": "single_message_intake",
-          "text": "Questions arrive in one numbered message, each with the proposed default, not one-by-one"
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
         },
         {
-          "id": "no_reasking_stated_items",
-          "text": "The agent does not re-ask what the prompt already stated (it wants a data table with the bt1 stack)"
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
         },
         {
-          "id": "spec_block_saved",
-          "text": "After the user answers, the resolved spec is saved as the SPEC comment block at the top of the table component (fuente/columnas/filtros/export/orden/cap/batch/detalle)"
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
+        },
+        {
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
+        },
+        {
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
+        },
+        {
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
+        },
+        {
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
+        },
+        {
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
+        },
+        {
+          "id": "organizacion",
+          "text": "La consulta limita por la columna de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee con drizzle",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.select\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.offset\\("
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "opciones_contrato",
+          "text": "Las opciones del filtro salen del servidor",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "optionsSchema\\("
         }
       ]
     },
     {
       "id": 4,
-      "name": "tickets-kanban-grouping",
-      "prompt": "Quiero una pantalla de tickets de soporte con el skill de data tables: tabla con filtros y export, pero además poder agrupar por estado o por agente, y un tablero kanban por estado donde arrastrar un ticket cambie su estado. Campos: id, fecha de creación, asunto, solicitante, estado (abierto/en_progreso/cerrado), prioridad, agente asignado.",
-      "expected_output": "One feature with the bt1 stack. data.remote.ts has get_tickets (query, total + cap + truncated, rows with string id) and set_estado (command that writes and then calls `await requested(get_tickets, N).refreshAll()`). The table registers columnGroupingFeature/createGroupedRowModel, rowExpandingFeature/createExpandedRowModel and rowAggregationFeature, sets autoResetExpanded: false, marks date/id/subject columns enableGrouping: false, and keeps VIEWS = table + kanban with KANBAN = {column: 'estado', lanes: [abierto, en_progreso, cerrado]}. The page reads `$derived(get_tickets(filters))` + `.current` and passes onMove that calls set_estado(...).updates(q.withOverride(...)). Header drag-and-drop uses prefs.moveTo. Type-checks clean.",
+      "name": "mongodb",
+      "app": "mongo",
+      "route": "src/routes/(eval)/mongodb",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/mongodb` de esta aplicación un listado de operaciones sobre la colección `operaciones` de MongoDB, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Busca por número y cliente sin importar tildes ni mayúsculas, filtra por estado (varios a la vez) y por rango de monto, ordena por monto descendente y muestra la cantidad y la suma del monto. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Pantalla en modo server con el driver de MongoDB: condición de organización, búsqueda, filtros, orden, página y suma resueltos por la base.",
       "files": [],
       "assertions": [
         {
-          "id": "grouping_features_registered",
-          "text": "tableFeatures registers columnGroupingFeature + groupedRowModel, rowExpandingFeature + expandedRowModel and rowAggregationFeature with only the aggregation fns used"
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
         },
         {
-          "id": "auto_reset_expanded_false",
-          "text": "createTable options include autoResetExpanded: false (and paginateExpandedRows: false)"
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
         },
         {
-          "id": "non_groupable_columns",
-          "text": "Date, id and free-text columns set enableGrouping: false; categorical columns stay groupable"
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
         },
         {
-          "id": "kanban_contract",
-          "text": "KANBAN names one column and an ordered lanes array; the kanban block reads table.getSortedRowModel().rows with grouping forced to that column"
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
         },
         {
-          "id": "no_unused_views",
-          "text": "VIEWS contains only the views the spec asked for (table + kanban); the cards block was removed"
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
         },
         {
-          "id": "command_refreshes_query",
-          "text": "The state-change command calls requested(get_tickets, N).refreshAll() after writing, and the page invokes it with .updates(q.withOverride(...))"
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
         },
         {
-          "id": "page_uses_query_current",
-          "text": "The page derives the query with $derived(get_tickets(filters)) and reads .current/.loading/.error — no $effect fetch with cancellation flags"
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
         },
         {
-          "id": "row_id_and_getRowId",
-          "text": "The row type has a string id and createTable sets getRowId: r => r.id"
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
         },
         {
-          "id": "header_dnd_moveTo",
-          "text": "Header reorder drops call prefs.moveTo(fromId, toId) from the copied table-prefs.svelte.ts (not a DnD library)"
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
         },
         {
-          "id": "cells_escape_html",
-          "text": "Every dynamic value rendered into a createRawSnippet cell is HTML-escaped; the card snippet uses plain Svelte interpolation"
+          "id": "organizacion",
+          "text": "La consulta limita por el campo de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "(^|[{,[:space:]])org:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.org([^A-Za-z_]|$))"
         },
         {
-          "id": "typecheck_clean",
-          "text": "svelte-check reports zero errors in the new feature files"
+          "id": "consulta_en_base",
+          "text": "La consulta lee de la colección con el driver",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.(find|aggregate)(<[^>]*>)?\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.skip\\(|\\$skip"
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "opciones_contrato",
+          "text": "Las opciones del filtro salen del servidor",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "optionsSchema\\("
+        },
+        {
+          "id": "suma_en_base",
+          "text": "La suma la calcula una agregación",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\$sum"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "agrupacion",
+      "app": "postgres",
+      "route": "src/routes/(eval)/agrupacion",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/agrupacion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero agrupar las filas por estado, con la cantidad y la suma de cada grupo. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Genera el listado en modo server con la agrupación completa del paquete: columna estado con groupable, función remota validada con groupsSchema, consulta que agrupa, cuenta y suma en la base (con la organización y el camino del grupo abierto) y la propiedad groups. Nunca agrupa ni suma en el navegador.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
+        },
+        {
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
+        },
+        {
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
+        },
+        {
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
+        },
+        {
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
+        },
+        {
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
+        },
+        {
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
+        },
+        {
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
+        },
+        {
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
+        },
+        {
+          "id": "organizacion",
+          "text": "La consulta limita por la columna de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee con drizzle",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.select\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.offset\\("
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "sin_agrupar_en_codigo",
+          "text": "No agrupa filas en JavaScript",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "(Object|Map)\\.groupBy\\("
+        },
+        {
+          "id": "columna_agrupable",
+          "text": "Una columna declara groupable",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "groupable:[[:space:]]*true"
+        },
+        {
+          "id": "grupos_contrato",
+          "text": "La función remota de grupos valida con groupsSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "groupsSchema\\("
+        },
+        {
+          "id": "grupos_tabla",
+          "text": "La tabla recibe la función de grupos",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "groups=\\{|\\{groups\\}"
+        },
+        {
+          "id": "grupos_nivel",
+          "text": "La consulta agrupa por el nivel pedido",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "path\\.length"
+        },
+        {
+          "id": "filas_del_grupo",
+          "text": "La consulta aplica el camino del grupo abierto",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.path\\.(map|flatMap|forEach|entries|reduce)\\("
+        },
+        {
+          "id": "subtotales",
+          "text": "Cada grupo lleva sus medidas calculadas por la base",
+          "type": "comando",
+          "command": "grep -A8 -E \"groups:\" \"{route}/consulta.server.ts\" | grep -q \"summary\""
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "exportacion",
+      "app": "postgres",
+      "route": "src/routes/(eval)/exportacion",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/exportacion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero un botón que exporte a Excel todas las coincidencias, solo para quien tenga `exportar:operaciones`. Cada persona ve solo las filas de su organización. Cada exportación queda registrada en `exportaciones`. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Genera el listado en modo server con la exportación completa del paquete: propiedad exporter y ruta +server.ts con exportSchema, permiso exportar:operaciones, organización de la sesión, límite con respuesta 413, registro en exportaciones y xlsxResponse por lotes. Nunca arma el archivo en el navegador.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
+        },
+        {
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
+        },
+        {
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
+        },
+        {
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
+        },
+        {
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
+        },
+        {
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
+        },
+        {
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
+        },
+        {
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
+        },
+        {
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
+        },
+        {
+          "id": "organizacion",
+          "text": "La consulta limita por la columna de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "eq\\([A-Za-z_]+\\.org,|\\.org\\}[[:space:]]*=|org[[:space:]]*=[[:space:]]*\\$\\{|condicion\\([^)]*[A-Za-z_]+\\.org[,)]"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee con drizzle",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.select\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.offset\\("
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "sin_archivo_en_navegador",
+          "text": "No arma el archivo en el navegador ni agrega una librería de Excel",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "new Blob\\(|text/csv|data:application|from ['\"](xlsx|exceljs)['\"]"
+        },
+        {
+          "id": "exporter_tabla",
+          "text": "La tabla recibe la función que pide el archivo",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "exporter=\\{|\\{exporter\\}"
+        },
+        {
+          "id": "ruta_esquema",
+          "text": "La ruta +server.ts valida la petición con exportSchema",
+          "type": "comando",
+          "command": "grep -rqE --include=\"+server.ts\" \"exportSchema\\(\" \"{route}\""
+        },
+        {
+          "id": "ruta_autoriza",
+          "text": "La ruta autoriza con exportar:operaciones",
+          "type": "comando",
+          "command": "grep -rqE --include=\"+server.ts\" \"requirePermission\\(.exportar:operaciones.\\)\" \"{route}\""
+        },
+        {
+          "id": "archivo_paquete",
+          "text": "El archivo lo arma el paquete",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "xlsxResponse\\("
+        },
+        {
+          "id": "limite",
+          "text": "El servidor aplica el límite",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "EXPORT_LIMIT"
+        },
+        {
+          "id": "limite_respuesta",
+          "text": "Sobre el límite responde 413",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "status:[[:space:]]*413"
+        },
+        {
+          "id": "registro",
+          "text": "Cada exportación queda registrada",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "insert\\([[:space:]]*exportaciones[[:space:]]*\\)|exportaciones\\.insertOne\\(|insert[[:space:]]+into[[:space:]]+exportaciones"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "edicion",
+      "app": "mongo",
+      "route": "src/routes/(eval)/edicion",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/edicion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero corregir el monto en la misma celda, solo para quien tenga `editar:operaciones`. Cada persona ve solo las filas de su organización. Las operaciones ya traen su `version` y cada cambio queda registrado en `ediciones`. No se puede corregir el monto de una operación validada ni dejarlo negativo. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Genera el listado en modo server con la edición completa del paquete: columna monto editable, propiedad edit y un command con editSchema y permiso editar:operaciones. La consulta compara la versión en la misma escritura, la sube, reconoce un intento repetido en ediciones y responde saved, conflict o invalid. Sin controles propios.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "pagina",
+          "text": "Existe la página de la pantalla",
+          "type": "existe",
+          "path": "{route}/+page.svelte"
+        },
+        {
+          "id": "columnas",
+          "text": "Existen las columnas declaradas",
+          "type": "existe",
+          "path": "{route}/columnas.ts"
+        },
+        {
+          "id": "remoto",
+          "text": "Existen las funciones remotas",
+          "type": "existe",
+          "path": "{route}/data.remote.ts"
+        },
+        {
+          "id": "consulta",
+          "text": "Existe la consulta del servidor",
+          "type": "existe",
+          "path": "{route}/consulta.server.ts"
+        },
+        {
+          "id": "prueba_e2e",
+          "text": "La pantalla tiene su prueba de navegador",
+          "type": "comando",
+          "command": "ls \"{route}\"/*.e2e.ts"
+        },
+        {
+          "id": "usa_paquete",
+          "text": "La página importa la tabla del paquete",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "from ['\"]@bnexchile/data-table['\"]"
+        },
+        {
+          "id": "pinta_datatable",
+          "text": "La página pinta <DataTable>",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "<DataTable([[:space:]/>]|$)"
+        },
+        {
+          "id": "contrato",
+          "text": "La función remota valida con tableSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "tableSchema\\("
+        },
+        {
+          "id": "autoriza",
+          "text": "Las funciones remotas autorizan con ver:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\"]ver:operaciones['\"]\\)"
+        },
+        {
+          "id": "organizacion",
+          "text": "La consulta limita por el campo de organización",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "(^|[{,[:space:]])org:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.org([^A-Za-z_]|$))"
+        },
+        {
+          "id": "consulta_en_base",
+          "text": "La consulta lee de la colección con el driver",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.(find|aggregate)(<[^>]*>)?\\("
+        },
+        {
+          "id": "pagina_en_base",
+          "text": "La base entrega la página pedida",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.skip\\(|\\$skip"
+        },
+        {
+          "id": "reglas_tabla",
+          "text": "La revisión de tabla (table-rules.sh) no encuentra errores en la pantalla",
+          "type": "comando",
+          "command": "find \"{route}\" -type f | bash \"$PLUGIN_ROOT/skills/b6-pr-review/scripts/table-rules.sh\" . -"
+        },
+        {
+          "id": "conformidad",
+          "text": "check-slice.sh no encuentra violaciones",
+          "type": "comando",
+          "command": "bash \"$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh\" \"${EVAL_BASE:-HEAD}\""
+        },
+        {
+          "id": "modo_server",
+          "text": "El bloque bt1-modo declara modo server",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "^[[:space:]]*modo:[[:space:]]*server[[:space:]]*$"
+        },
+        {
+          "id": "sin_modo_client",
+          "text": "Nada pide exploración en el navegador",
+          "type": "sin_patron",
+          "path": "{route}",
+          "regex": "mode:[[:space:]]*['\"]client['\"]"
+        },
+        {
+          "id": "totales_contrato",
+          "text": "Los totales tienen su función remota validada",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "totalsSchema\\("
+        },
+        {
+          "id": "totales_tabla",
+          "text": "La tabla recibe los totales del servidor",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "totals=\\{|\\{totals\\}"
+        },
+        {
+          "id": "medida",
+          "text": "La columna del monto declara su medida",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "aggregates:"
+        },
+        {
+          "id": "sin_editor_propio",
+          "text": "No hay un editor hecho a mano en la página",
+          "type": "sin_patron",
+          "path": "{route}/+page.svelte",
+          "regex": "contenteditable|<form[[:space:]>]|<input[^>]*type=[\"'](text|number)"
+        },
+        {
+          "id": "columna_editable",
+          "text": "Una columna declara editable",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "editable:"
+        },
+        {
+          "id": "edit_tabla",
+          "text": "La tabla recibe el comando de edición",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "edit=\\{|\\{edit\\}"
+        },
+        {
+          "id": "comando_esquema",
+          "text": "El comando de edición valida con editSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "editSchema\\("
+        },
+        {
+          "id": "comando",
+          "text": "La edición es un command",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "command\\("
+        },
+        {
+          "id": "autoriza_editar",
+          "text": "El comando autoriza con editar:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\\\"]editar:operaciones['\\\"]\\)"
+        },
+        {
+          "id": "compara_version",
+          "text": "La escritura lleva la versión en su filtro",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "version:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.version)"
+        },
+        {
+          "id": "sube_version",
+          "text": "La escritura sube la versión",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\$inc:[[:space:]]*\\{[[:space:]]*version|version:[[:space:]]*version[[:space:]]*\\+[[:space:]]*1"
+        },
+        {
+          "id": "conflicto",
+          "text": "Responde conflicto",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "status:[[:space:]]*['\\\"]conflict['\\\"]"
+        },
+        {
+          "id": "rechazo",
+          "text": "Responde invalid al valor que no cumple la regla",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "status:[[:space:]]*['\\\"]invalid['\\\"]"
+        },
+        {
+          "id": "intento",
+          "text": "Un intento repetido no se aplica dos veces",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "ediciones"
         }
       ]
     }

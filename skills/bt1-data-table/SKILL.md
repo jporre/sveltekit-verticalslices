@@ -1,347 +1,171 @@
 ---
 name: bt1-data-table
-description: 'Tabla de datos SvelteKit + Svelte 5 con @tanstack/svelte-table y remote functions: orden, filtros, búsqueda, group-by, columnas persistentes, export XLSX, vistas cards/kanban. Para cualquier tabla o listado de registros ("data table", "pantalla para listar X", kanban). No para tablas estáticas chicas.'
+description: 'Pantalla de listado SvelteKit con @bnexchile/data-table: columnas, data.remote.ts autorizado por organización (PostgreSQL o MongoDB), búsqueda, filtros, orden, paginación, totales, agrupación, exportación a Excel, edición en celda, ficha y prueba e2e. Para "data table", "listar X" o una tabla de registros. No para tablas estáticas chicas.'
 ---
 
 # bt1-data-table
 
-Generates the "estadísticas datos" table — a polished, client-side data table
-for SvelteKit 5 — into any feature of any SvelteKit project. Sorting, filtering,
-search, grouping, column management, pagination, Excel export and the
-cards/kanban views all work out of the box.
+Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. La aplicación declara columnas, consultas y acciones. El paquete pone la tabla: búsqueda, filtros, orden, paginación, totales, agrupación, selección, exportación, edición en celda, ficha, columnas y temas. La base de datos resuelve cada consulta.
 
-The table component is shared: one copy in `src/lib/components/ui/data-table`.
-A fix to it is a minimal change with its test. Never rewrite it.
+La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden, la visibilidad, el ancho y la agrupación de las columnas).
 
-## What it builds
+## Lo que esta skill no genera
 
-A **fetch-once, explore-offline** table:
+Genera lectura en el servidor o en el navegador, columnas, filtros, orden, totales, agrupación, selección, exportación a Excel, edición en celda, ficha y temas. No tiene plantilla para kanban, tarjetas ni vistas guardadas. No las simules.
 
-- One **remote `query`** fetches the full result set (up to a cap) in a single
-  call. Everything below happens client-side — instant, no round-trips.
-  Writes (kanban moves, batch actions) are remote **`command`s** that refresh
-  that query in the same response.
-- The route's **`+page.svelte`** resolves filters, reads the query (`.current`,
-  `.loading`, `.error`), shows truncated states, hands rows to the table and
-  owns the mutations.
-- A **table component** built on `@tanstack/svelte-table` v9 (`tableFeatures` +
-  `createTable`): per-column sort, three filter kinds, a whole-table search
-  box, a "Group" popover (group rows with counts + aggregates, expand/collapse),
-  a "Columns" popover (show/hide + reorder, remembered in localStorage) plus
-  drag-and-drop header reorder, pagination, XLSX export, and a view switcher:
-  **table / cards / kanban** over the one tanstack instance.
-- Shared **infrastructure** copied into `src/lib/components/ui/data-table/`.
+Una pantalla que ya existe y usa kanban o tarjetas conserva su versión anterior: no la migres y dilo. Para una pantalla nueva que pida algo de esa lista, informa que la skill todavía no lo genera.
 
-## How the pieces fit
+## Pasos
 
-```
-src/routes/<feature>/+page.svelte ── filters + $derived(query) + mutations (onMove)
-  └─ <Feature>Table.svelte ── tanstack table, columns, toolbar, 3 views
-       ├─ data-table-column-header.svelte ─ sort + filter UI per column
-       ├─ createTablePrefs() ───── visibility/order + localStorage (+ moveTo for DnD)
-       └─ exportTableXlsx() ────── XLSX from column meta
+Antes de escribir, lee `$PLUGIN_ROOT/skills/b2-build-feature/SKILL.md` (`$PLUGIN_ROOT` se define en el paso 6): la pantalla sigue su layout (carpeta de ruta = carpeta del feature), sus nombres `snake_case`, sus guards, `<Region>` y su prueba en navegador. Las reglas del `CLAUDE.md` del repo ganan.
 
-data.remote.ts ─ query(): validate → auth → capped fetch with total → map
-                 command(): validate → auth → write → requested(query).refreshAll()
-```
+### 1. Reconocer el proyecto
 
-## Before you start
+Averigua en el repo, sin preguntar:
 
-Confirm the target is a **SvelteKit + Svelte 5** project using runes and
-shadcn-svelte. If it is not, stop and tell the user — this skill targets that
-stack specifically.
+| Dato | Dónde mirar |
+| --- | --- |
+| SvelteKit ≥ 3.7, Svelte ≥ 5.63, Zod ≥ 4.6 | `package.json` y lockfile |
+| Motor: PostgreSQL o MongoDB, y cliente de datos (drizzle, `pg`, driver `mongodb`) | `package.json`, `src/lib/server/` |
+| Autenticación: guard, usuario y campo de organización de la sesión | `requireUser`, `requirePermission`, `hooks.server.ts`, `app.d.ts` |
+| Zona horaria del negocio | configuración o utilidades de fecha; si no hay, `America/Santiago` |
+| Tema: tokens de CSS y modo oscuro | CSS global, `components.json` |
+| Gestor de paquetes | lockfile |
 
-Then check, in order:
+Si el proyecto no es SvelteKit 3.7 con Svelte 5.63 o posterior, detente e informa la versión que falta. Si usa otro motor de base de datos, detente: no hay plantilla.
 
-1. **Read the project's `CLAUDE.md`** (if any) for its feature-folder layout,
-   remote-function conventions, auth helpers, and code style. Match them — the
-   examples here use one common layout but the project's wins.
-2. **npm deps** — ensure `@tanstack/svelte-table` (v9, ≥ 9.2), `@tanstack/svelte-store`
-   and `xlsx` are installed. Install whatever is missing with the project's
-   package manager. TanStack Table **v8 is not compatible** — a bare
-   `@tanstack/table-core` dependency or a v8 adapter is a signal to install v9
-   and migrate the imports, not to keep the old adapter. SvelteKit must be
-   ≥ 3.7 with `experimental.remoteFunctions: true` inside `sveltekit({...})` in
-   `vite.config.ts` (the page reads `query.current`; the command uses
-   `requested()`).
-3. **shadcn-svelte components** — the table needs `table`, `button`, `input`,
-   `badge`, `card`, `command`, `popover`, `separator` (and `dialog`, which
-   `command` imports). Add any that are missing
-   (`npx shadcn-svelte@latest add <name>`).
-4. **Date formatting** — the templates import a `formatDate(date, 'dd-MM-yyyy' | 'yyyy-MM-dd')`
-   from `#lib/utils/format-date.ts`. If the project has its own date util, use
-   that instead; if it has none, inline a small formatter. Don't invent a
-   dependency.
+### 2. Aclarar solo lo necesario
 
-## Build steps
+Completa desde el pedido y el repo. Pregunta lo que falte en **un único mensaje**, numerado y con tu propuesta en cada punto. Lo que el pedido ya dice no se pregunta.
 
-Work through these in order. Read each reference file when the step points to
-it — they hold the detail this overview leaves out.
+- Fuente (tabla o colección) y su clave única.
+- Columnas, en orden, con su etiqueta y unidad (moneda, decimales).
+- Permiso `verbo:sustantivo` y regla de organización: qué filas puede ver quien consulta.
+- Búsqueda, filtros, orden inicial y tamaño de página. Por defecto: 20 filas por página; sin búsqueda ni filtros si el pedido no los nombra; orden por la fecha principal descendente. Si no hay fecha, no pases `sort`: la consulta ordena por la clave ascendente.
+- Detalle desde una columna, totales, selección con acciones, filtros propios como «Mis asignaciones».
+- Agrupación, exportación y edición en celda: solo las que pida el pedido (tabla siguiente).
 
-### Step 0 — Intake questionnaire
+| Si el pedido dice | La pantalla lleva | Leer |
+| --- | --- | --- |
+| agrupar, subtotales, «por estado» con cifras de cada grupo | agrupación en el servidor | `references/agrupacion.md` |
+| exportar, descargar, Excel | exportación por flujo con permiso, límite y registro | `references/exportacion.md` |
+| editar o corregir en la tabla o en la celda | edición con control de versión | `references/edicion.md` |
 
-Before writing anything, collect the table's spec. Fill in from context what
-the request already answers, propose your defaults for the rest, and ask ONLY
-the unanswered items — in **one** message, numbered, each with your proposed
-default so the user can reply "todo ok" and move on. If the request already
-spells an item out, do not re-ask it.
+Una función que el pedido no nombra no se agrega. Exportación y edición necesitan su permiso (`exportar:<sustantivo>`, `editar:<sustantivo>`): si el repo no lo define ni el pedido lo nombra, propónlo en la misma pregunta. La edición necesita además saber qué columnas se corrigen, en qué filas y con qué regla de valor.
 
-**Presets:** if the request references an existing table built with this skill
-("como la de estadísticas", "igual que la de importaciones"), read that
-component's spec block first and pre-fill the questionnaire from it — then ask
-only what genuinely differs. A preset user should answer one question, not
-seventeen.
+Sin regla de organización o de permiso no generes la consulta: es la única pregunta sin valor por defecto. Si la aplicación no tiene organizaciones, la regla puede ser por usuario o «todo quien tenga el permiso», y debe quedar confirmada.
 
-**Required (no defaults — the table can't be built without these):**
+### 3. Elegir el modo de ejecución
 
-1. **Fuente de datos** — vista/tabla (nombre exacto, p. ej. `vi_carga_operacion`)
-   o remote function existente que la envuelve. Debe tener una clave primaria
-   (la fila necesita `id`).
-2. **Permiso del guard** — qué `requirePermission('verbo:sustantivo')` protege
-   el query (p. ej. `ver:cargas`).
-3. **Columnas** — lista en orden de aparición, con etiqueta visible de cada una
-   (p. ej. `fila_origen → "Fila"`). Si el usuario dice "los primeros N campos de
-   la vista", listalos y confirmalos.
-4. **Ubicación** — feature carpeta + nombre del componente (default:
-   `<feature>/<tabla>.svelte`).
+Lee `references/modo.md`. El modo por defecto es `server`. `client` exige evidencia medida. La decisión y su evidencia quedan escritas en el archivo de la pantalla.
 
-**Optional (each has a default — only ask when the user's request hints
-otherwise):**
+### 4. Instalar el paquete y el tema
 
-5. **Export a Excel** — default: sí. Columnas sin `meta.export` quedan fuera
-   del archivo; confirmar si alguna debe excluirse (p. ej. acciones).
-6. **Filtros por columna** — default: texto (`includesString`) en columnas de
-   búsqueda natural; faceta en enums/booleanos; sin filtro en el resto.
-   Rango de fechas si hay columnas de fecha.
-7. **Búsqueda global** — default: sí.
-8. **Orden inicial** — default: primera columna, asc.
-9. **Paginación** — default: 50 por página, opciones 50/100/200/500.
-10. **Cap del fetch-once** — default: 5000 filas con badge de truncado. Preguntar
-    solo si el total esperado puede rozar el cap.
-11. **Selección batch** — default: no. Si sí: cuáles acciones batch (ver receta
-    "Row selection" en `column-recipes.md`).
-12. **Detalle por fila** — default: no. Si sí: ¿Sheet lateral con qué contenido?
-    (ver receta "Detail side-sheet" en `column-recipes.md`).
-13. **Cache stale-while-revalidate** — default: no (solo queries lentas con
-    filtros que se repiten; ver `references/caching.md`). Incompatible con
-    kanban sin trabajo extra.
-14. **Fila destacada condicional** — default: no. Si sí: qué condición resalta
-    la fila (p. ej. filas con errores → fondo suave).
-15. **Agrupar por** — default: sí, en las columnas de faceta (enums, booleanos,
-    categorías); nunca en fechas, ids, montos ni texto libre. Agregados por
-    defecto: suma en montos, fecha máxima en fechas. Preguntar solo si hay una
-    columna categórica que NO deba agruparse o un agregado distinto.
-16. **Vistas** — default: solo tabla. Ofrecer **cards** (grilla paginada) y
-    **kanban** (tablero por una columna). Si el usuario pide kanban o tablero:
-    ¿qué columna define los carriles y en qué orden?
-17. **Mover tarjetas en kanban** — default: no (tablero de solo lectura). Si
-    sí: ¿qué `command` actualiza la columna del carril (nombre, permiso)?
-    Entonces la fila necesita `id` y el command llama
-    `requested(<query>, N).refreshAll()`.
+Si `pnpm ls @bnexchile/data-table --depth 0` (o `npm ls`) ya muestra el paquete (instalado o como `workspace:*`), salta el `.npmrc` y la instalación. Sigue en `vite.config.ts`.
 
-Record the resolved spec — **always, no exceptions** — as a comment block at
-the top of the table component using this template. It is the contract the
-GENERATE blocks implement and the preset source for future tables:
+El paquete se publica en GitHub Packages. En el `.npmrc` del proyecto, sin borrar lo que ya tenga:
 
-```
-<!--
-  SPEC (contrato del cuestionario bt1 — Step 0)
-  fuente:     vi_ejemplo · guard: ver:ejemplos
-  columnas:   id→"ID", nombre→"Nombre", estado→"Estado", fecha→"Fecha"
-  filtros:    nombre texto · estado faceta · fecha rango
-  export:     sí (todas) · búsqueda global: sí
-  orden:      fecha desc · paginación: 50 [50,100,200,500] · cap: 5000
-  agrupar:    estado, nombre · vistas: tabla, kanban(estado → set_estado)
-  batch:      no · detalle: sheet lateral · cache: no · fila destacada: no
-  =====
-  resolvido:  2026-XX-XX con el usuario ("todo ok" sobre defaults, salvo N)
--->
+```ini
+@bnexchile:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-### Step 1 — Set up the data-table module
+El token va en la variable de entorno `NODE_AUTH_TOKEN`. Nunca lo escribas en un archivo ni lo imprimas. Comprueba solo que existe:
 
-TanStack Table v9 ships a native Svelte 5 adapter: there is **no local adapter
-to copy anymore**. `createTable`, `tableFeatures`, `FlexRender`,
-`renderComponent`, `renderSnippet`, `createTableState`, the `*Feature` imports,
-the `create*RowModel` factories and the built-in `filterFn_*` / `sortFn_*` /
-`aggregationFn_*` all come straight from `@tanstack/svelte-table`.
+```bash
+[ -n "${NODE_AUTH_TOKEN:-}" ] && echo definido || echo falta
+```
 
-v9 typing gotchas the assets already handle (don't regress them):
+Instala con el gestor del proyecto (`pnpm add`, `npm install`, `bun add` o `yarn add`): `pnpm add @bnexchile/data-table@next zod`. La versión de hoy es la candidata `1.0.0-rc.1`, publicada con la etiqueta `next`; cuando salga la 1.0.0, instala sin etiqueta. Si el gestor no lee ese `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
 
-- The state slice is `ColumnVisibilityState` (v8's `VisibilityState` no longer
-  exists).
-- Generic reusable components (the column header) must type the column as
-  `Column<TableFeatures, TData, TValue>` — with an unconstrained `TFeatures`
-  the feature-gated APIs resolve to an unqueryable union. Callers with concrete
-  features cast `column as any` at the `renderComponent` boundary.
-- `table-export.ts` reads `meta.export` through a structural cast: per-table
-  meta unions include plain `object`, so `c.columnDef.meta?.export` alone
-  doesn't type-check.
+Si falta el token o el registro responde 401, 403 o 404, informa el bloqueo con el error exacto. No copies el componente al proyecto ni instales un sustituto. Puedes dejar el resto generado y decir que no está comprobado.
 
-Copy into `src/lib/components/ui/data-table/` (create it if absent):
+En `vite.config.ts`, dentro de `sveltekit({...})`, deja activas:
 
-| From `assets/` | Purpose |
-|---|---|
-| `data-table-column-header.svelte` | Per-column sort + filter UI |
-| `table-prefs.svelte.ts` | Column visibility/order as external atoms + localStorage; `moveTo` for header drag-and-drop |
-| `table-export.ts` | XLSX export driven by column meta |
-| `table-meta.d.ts` | Augments tanstack `ColumnMeta` with `export` config |
+```ts
+compilerOptions: { experimental: { async: true } },
+experimental: { remoteFunctions: true }
+```
 
-If the project **already has** a v8-era `src/lib/components/ui/data-table/`
-(`createSvelteTable`, `flex-render.svelte`, `render-helpers.ts`,
-`data-table.svelte.ts`), it is incompatible with v9: delete those adapter files
-and import from `@tanstack/svelte-table` instead. Keep (or re-add) the four
-files from the table above.
+El paquete no tiene archivo CSS que importar: los estilos vienen con el componente. Registra el tema **una sola vez** en el CSS global del proyecto, con sus tokens. Con shadcn-svelte:
 
-`assets/idb-cache.ts` is **only** for the optional cache (Step 4) — skip it now.
+```css
+:root {
+	--dt-surface: var(--background);
+	--dt-text: var(--foreground);
+	--dt-action: var(--primary);
+	--dt-on-action: var(--primary-foreground);
+	--dt-border: var(--border);
+	--dt-radius: var(--radius);
+}
+```
 
-After copying, open `data-table-column-header.svelte` and translate the four
-strings in the `STRINGS` block to the project's language (the source is English;
-this project's UI is Spanish — `Filtrar…`, `Sin resultados.`, `Limpiar filtros`,
-`a`). It is the only baked-in copy there; the table template's toolbar labels
-("Group", "Columns", "Export Excel", "Expand all"…) are translated in place.
+Si el CSS global ya define variables `--dt-*`, no las repitas. Si el proyecto tiene modo oscuro por clase, esa clase debe declarar también `color-scheme: dark`.
 
-### Step 2 — The row type and remote functions
+### 5. Generar la pantalla
 
-The feature folder is its route folder (`src/routes/<feature>/`). Then:
+En `src/routes/<feature>/` (dentro del grupo de rutas que use el proyecto):
 
-1. In `data.remote.ts`, `export type` the **row type** (`id: string` first, then
-   one field per column, all nullable as the DB allows) and the **result type** —
-   `{ rows, total, returned, truncated, cap }`. No separate types file.
-2. In the same file, write the `query`. **Read `references/remote-function.md`**
-   — it has the capped-fetch-with-total template and explains the `truncated`
-   flag. Wire the project's auth and any row-level security.
-3. If the spec has kanban moves (item 17) or batch actions, add the
-   `command`(s) from the same file — including the
-   `await requested(get_x, 10).refreshAll()` line. Without it the query
-   fails on the client after every write.
+| Archivo | Contenido | Plantilla |
+| --- | --- | --- |
+| `columnas.ts` | tipo de la fila, columnas y zona horaria; lo usan pantalla y servidor | `references/columnas.md` |
+| `data.remote.ts` | funciones remotas: guard, esquemas y llamada a la consulta | `references/remoto.md` |
+| `consulta.server.ts` | filtros, búsqueda, orden, página, totales y opciones en la base | `references/postgresql.md` o `references/mongodb.md` |
+| `+page.svelte` | bloque de la decisión de modo, `<Region>` y `<DataTable>` | `references/pantalla.md` |
+| `<feature>.e2e.ts` | prueba en navegador, con un caso por función | `references/prueba.md` |
+| `exportar/+server.ts` (solo con exportación) | ruta que autoriza y entrega el archivo | `references/exportacion.md` |
 
-### Step 3 — The table component
+Los comentarios de las plantillas explican la plantilla a quien lee la skill. No los copies al proyecto. La única excepción es el bloque `bt1-modo`.
 
-Copy `references/EXAMPLE-Table.svelte` to
-`<feature>/<Feature>Table.svelte` and adapt the five
-`── GENERATE` blocks: the row type, the column definitions, the
-ids/labels/defaults arrays, the views (`VIEWS` + `KANBAN`), and the `card`
-snippet. Everything else is fixed boilerplate — including the `features`
-object (v9: declare exactly the features, row models and fns the table uses;
-the registered set covers every recipe in the catalogue, so leave it as-is),
-the state wiring (`createTableState` getters + per-slice `on*Change`;
-`prefs.atoms` external atoms for visibility/order), the grouping getter that
-the views drive, and `autoResetExpanded: false` (required — see `views.md`).
+Reglas que no se negocian:
 
-**Read `references/column-recipes.md`** before writing columns — it is the
-catalogue of cell renderers, the four filter types, sorting and
-grouping/aggregation notes, and the **HTML-escaping rule that prevents stored
-XSS** in cells. That rule is not optional; cells inject raw HTML.
+- La primera línea de cada función remota autoriza. La organización y el usuario salen de la sesión, nunca de la petición. Los filtros propios (`scope`) solo reducen lo que ya está autorizado.
+- Toda lectura y escritura filtra por organización, también el detalle, las opciones, la selección y el conteo.
+- Las columnas salen de una lista fija del servidor. Del navegador nunca llegan nombres de campo, SQL, expresiones regulares ni operadores de la base: solo claves declaradas y valores validados.
+- Filtros, búsqueda, orden, paginación, totales y opciones los resuelve la base. Nada de traer filas y procesarlas en JavaScript.
+- Todo orden termina en la clave única. Los nulos van al final en ambos sentidos.
+- Una exportación o una edición tiene su propio permiso, además del de lectura.
+- Los subtotales los calcula la base, nunca un `reduce` sobre las filas.
+- Después de una escritura fuera de la edición en celda, la pantalla llama a `refresh()` de la tabla.
+- Si la pantalla es nueva, el guard de página de `hooks.server.ts` debe cubrir la ruta. La ruta `exportar` queda fuera de esa redirección y responde 401 o 403 por su cuenta.
 
-**Read `references/views.md`** for grouping, header drag-and-drop, cards and
-kanban: what each view reads from the table, the `KANBAN` contract, the
-`onMove` prop, and — when the spec says "solo tabla" — exactly which blocks to
-delete. Don't leave an unused kanban in a table that has no lane column.
+### 6. Comprobar
 
-### Step 4 — The page and route
+1. Formato y tipos: formatea los archivos generados con el formateador del proyecto, si tiene, y deja su chequeo (`svelte-check`) sin errores.
+2. `bash "$PLUGIN_ROOT/scripts/browser-check.sh" . --crear` si el repo no tiene `playwright.config.*`, `e2e/fixtures.ts` o `Region.svelte`.
+3. Navegador real: `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` hasta `BROWSER_CHECK=pass`. `specs=0` o cero pruebas ejecutadas es una falla, no un éxito.
+4. `bash "$PLUGIN_ROOT/skills/b2-build-feature/scripts/check-slice.sh" <base>` hasta `SLICE_CHECK ok`. `<base>` es el commit anterior a tu trabajo (anota `git rev-parse HEAD` antes de escribir). Sin él compara contra la rama principal e incluye lo que la rama ya traía. Un hallazgo en un archivo que la pantalla no tocó no bloquea: infórmalo.
 
-1. Adapt `references/EXAMPLE-Page.svelte` into `src/routes/<feature>/+page.svelte`:
-   the page is the screen, with no wrapper component. Data flow:
-   `const q = $derived(get_x(filters))` + `q.current`. After a mutation, the
-   server handler refreshes the query. This is the one screen type that reads
-   the query object instead of `await` inside `<Region>` (b2-build-feature):
-   `q.current` keeps the rows on screen while a new filter loads. Keep the
-   `data-region`, `data-region-pending` and `data-region-error` attributes of
-   the example — the browser test and error reports identify the block by them.
-2. **If — and only if — the query is slow and users revisit the same filters**,
-   add the stale-while-revalidate cache: **read `references/caching.md`**. It is
-   opt-in; the plain page is the right default. (The user chose "optional,
-   documented" for this skill — so default to no cache unless asked or unless
-   the query is clearly heavy.)
+En un monorepo, el `.` de `browser-check.sh` es la carpeta de la aplicación (la que tiene `package.json`), y `check-slice.sh` se corre desde esa carpeta.
 
-### Step 5 — Verify
+```bash
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"; [ -d "$PLUGIN_ROOT/skills" ] || PLUGIN_ROOT="$(cat "$HOME/.claude/b-pipeline.root" 2>/dev/null || ls -d "$HOME"/.claude/plugins/marketplaces/b-pipeline* 2>/dev/null | head -1)"
+```
 
-- Run the project's type-checker (e.g. `pnpm check:machine` / `svelte-check`)
-  and fix every error. The `column as any` casts in column defs are expected
-  tanstack/Svelte generics friction — leave those.
-- Run `npx -y @sveltejs/mcp svelte-autofixer <file> --async --svelte-version <installed>`
-  on the new components and apply its fixes.
-- **Always test in a real browser, as code.** Write `<feature>.e2e.ts` next to
-  the page (`b2-build-feature/references/prueba-navegador.md`) and run
-  `bash "$PLUGIN_ROOT/scripts/browser-check.sh" .` until it prints
-  `BROWSER_CHECK=pass`. The test covers: `pantallaSana(page)` after load, sort
-  a column, each filter type, the global search, toggle a column off in the
-  "Columns" popover and reload (it stays off), and each view the table offers
-  (the checklist at the end of `views.md`: group + expand, cards, kanban
-  move). Type-check alone does not catch UI bugs — the `autoResetExpanded` and
-  `requested()` requirements were both found only in the browser.
+En el informe final: versión instalada del paquete, motor, ruta, commit, modo elegido con su motivo y el resultado real de cada comprobación.
 
-## Design notes — keep these intact
+## Evaluaciones
 
-The reference files explain the reasoning; the short version:
+`evals/evals.json` tiene ocho casos para medir la skill; no forman parte de los pasos para generar una pantalla. Cada caso trae el pedido, la aplicación de ejemplo del repositorio de `@bnexchile/data-table` (`app`: `apps/postgres` o `apps/mongo`), la carpeta que debe crear (`route`) y criterios que comprueba un script.
 
-- **One fetch, client-side everything.** Filtering/sorting/grouping/paging
-  never hit the server, so they are instant. The `cap` + `truncated` badge is
-  the safety valve for oversized result sets. Good to ~tens of thousands of
-  rows — see `remote-function.md` for when to reach for real server pagination
-  instead.
-- **Server mode.** Above 5,000 rows, or when the query is slow, the table does
-  not filter in the client: filters, sort and page go to the remote function
-  as arguments, and the database applies them.
-- **One tanstack instance, three views.** Cards and kanban are renderers over
-  the same row models — the search box, filters and sort apply to all of them
-  and there is no second pipeline to keep in sync. Kanban lanes are literally
-  `grouping = [laneColumn]`; cards are the paginated leaf rows.
-- **Escape every dynamic value in a raw cell.** Cells render raw HTML strings;
-  an unescaped DB value is a stored-XSS hole. `txt()`/`bool()`/`dateHtml()`/
-  `amountHtml()` escape for you. Svelte snippets (the card) escape themselves.
-- **Reads are queries, writes are commands, and the command refreshes.**
-  `.updates(q.withOverride(...))` on the client only *asks*; the server must
-  answer with `requested(get_x, N).refreshAll()`. Skip it and the query goes
-  into an error state: every requested update must be refreshed, set or ignored.
-- **`createTablePrefs` over hand-rolled state.** It replaces ~80 lines of
-  visibility/order/localStorage boilerplate that used to be copied per table.
-  In v9 the two slices are external atoms: the table writes them directly
-  (no `on*Change` wiring), the module subscribes for persistence. Header
-  drag-and-drop is native HTML5 on the grip — no DnD library.
-- **`meta.export` over a second mapping.** The XLSX is built from the column
-  defs, so it can't drift out of sync with the table. Grouping doesn't affect
-  it (leaf rows only).
-- **Feature-gated on purpose.** v9's `tableFeatures()` lists only what the
-  table uses (sorting, filtering, faceting, global search, grouping,
-  expanding, aggregation, pagination, visibility, ordering) and only the
-  string fns it references (`includesString`, `datetime`, `sum`, `max`) —
-  unused feature code never ships to the client.
-- **`autoResetExpanded: false` is load-bearing** with grouping on
-  svelte-table 9.2.x; the adapter's option sync would otherwise collapse a
-  group the moment it is expanded.
-- **Never hand-write interactive row cells as HTML.** Buttons, links and
-  checkboxes are `renderComponent` with a real Svelte component — see the
-  "Row-level interactions" recipes in `column-recipes.md` (selection → batch
-  actions, detail side-sheet).
-- **Theming belongs to the project, not the table.** Two rules the templates
-  rely on:
-  - Column-header titles are rendered small-caps by the column-header
-    component (`uppercase tracking-wide`), so callers can pass titles in any
-    case and the table stays uniform.
-  - Tailwind v4 defaults `border-color` to `currentColor`: without the shadcn
-    `@layer base { * { @apply border-border outline-ring/50; } }` reset in the
-    project CSS, bare `border-b` row dividers inherit the text color and glow
-    near-white in dark mode. If dividers look too bright, fix the reset in the
-    project CSS — never per-component overrides.
-- **`$derived` for the query, `$derived` for the rest.** `get_x(filters)` is
-  synchronous (it returns the query object); its `.current` is reactive. The
-  only `$effect` left in the stack is the optional SWR cache.
+1. En una copia de ese repositorio, quita `src/routes/(generadas)` de la aplicación y confirma el cambio: así la skill no copia una pantalla ya hecha.
+2. Ejecuta el `prompt` del caso en esa aplicación.
+3. `bash "$PLUGIN_ROOT/skills/bt1-data-table/evals/check.sh" <caso> <carpeta-de-la-aplicación>`: pasa con `EVAL=pass`. Si la pantalla ya quedó confirmada, antepón `EVAL_BASE=<commit anterior>`.
+4. Las pantallas se prueban además con `browser-check.sh`.
 
-## Reference files
+`bash "$PLUGIN_ROOT/skills/bt1-data-table/evals/check.sh" --formato` valida el archivo, y `bash scripts/tests/evals.test.sh` prueba el script.
 
-| File | Read it when |
-|---|---|
-| `references/remote-function.md` | Writing `data.remote.ts` — query and commands (Step 2) |
-| `references/column-recipes.md` | Writing column definitions (Step 3) |
-| `references/views.md` | Grouping, header DnD, cards, kanban — and what to delete (Step 3) |
-| `references/caching.md` | Adding the optional SWR cache (Step 4) |
-| `references/EXAMPLE-Table.svelte` | The table component to copy + adapt |
-| `references/EXAMPLE-Page.svelte` | The page to adapt into `+page.svelte` |
+## Referencias
 
-## Evals
-
-See `evals/` for trigger and quality evals. Run them after changing the
-description or the build steps — a skill that triggers on the wrong prompts or
-generates tables that miss the intake spec is worse than no skill.
+| Archivo | Cuándo leerlo |
+| --- | --- |
+| `references/modo.md` | Elegir `server` o `client` y dejar la evidencia |
+| `references/columnas.md` | Declarar columnas, filtros, medidas y formatos |
+| `references/remoto.md` | Escribir `data.remote.ts` |
+| `references/postgresql.md` | Consultas con drizzle sobre PostgreSQL |
+| `references/mongodb.md` | Consultas con el driver de MongoDB |
+| `references/pantalla.md` | Escribir `+page.svelte` |
+| `references/agrupacion.md` | El pedido pide agrupar |
+| `references/exportacion.md` | El pedido pide exportar |
+| `references/edicion.md` | El pedido pide editar en la celda |
+| `references/prueba.md` | Escribir `<feature>.e2e.ts` |

@@ -1,6 +1,29 @@
 # Changelog
 
-## [Unreleased]
+## [4.0.0] — 2026-12-31
+
+### Cambiado
+
+- b2: toda pantalla con tabla usa `@bnexchile/data-table` por medio de `bt1-data-table`. `check-slice.sh` falla si la pantalla arma o copia su tabla, si ningún `*.remote.ts` valida con `tableSchema` o si no declara su modo. `browser-check.sh` corre la prueba de la pantalla al cambiar `columnas.ts`, `consulta.server.ts` o la versión del paquete, y falla con `motivo=sin-pruebas-ejecutadas` si todas quedan saltadas.
+
+- bt1: la edición rechaza en el servidor los decimales de una columna con `digits: 0`; Exportar y la edición se ocultan a quien no tiene el permiso cuando la página conoce los permisos; la ruta de exportación queda fuera de la redirección a la entrada y responde 401 o 403.
+
+### Corregido
+
+- DT-63: la regla `tabla-descarga-sin-autorizacion` detecta una ruta de exportación sin `requirePermission`.
+- DT-63: `tabla-orden-en-navegador` ya no marca `page.data.permisos.filter` ni la lista de un menú llamada `items`.
+- DT-63: un cambio solo en `consulta.server.ts`, `columnas.ts` o la ruta de exportación exige prueba de navegador, en `browser-check.sh` y en la revisión de PR.
+- DT-63: un `+layout.svelte` tocado directamente en `src/routes` o en un grupo `(x)` corre las pruebas de navegador de todas las pantallas de esa carpeta; antes `browser-check.sh` terminaba en `sin-spec`.
+- DT-63: la plantilla de MongoDB conserva la hora de las columnas `datetime`, completa la copia plegada de todas las columnas de texto y no falla al buscar sin columnas `searchable`.
+- DT-63: la receta de migración declara `variables` en `src/env.ts`, pasa `quien` en la comparación, completa el renombrado del retiro y la reversión, y lista todas las preferencias guardadas.
+- DT-63: la candidata del paquete se instala con `@next`; b2 y b10 describen lo que bt1 genera y lo que imprime `browser-check.sh`.
+
+### Agregado
+
+- DT-63: b7, b9 y b10 nombran `@bnexchile/data-table` y sus comprobaciones; README con la matriz de compatibilidad (plugin 4.0.x con `@bnexchile/data-table` 1.0.x, Svelte 5.63+, SvelteKit 3.7+, zod 4.6+, PostgreSQL 18 o MongoDB 8) y la receta `bt1-data-table/references/migracion.md`, con pasos y reversión.
+- bt1: genera agrupación en el servidor, exportación a Excel (permiso, límite y registro) y edición de celda con control de versión, con `references/agrupacion.md`, `exportacion.md` y `edicion.md`. Los casos `agrupacion`, `exportacion` y `edicion` ahora exigen la función completa.
+- bt1: ocho casos de evaluación (`skills/bt1-data-table/evals/evals.json`) con criterios que comprueba `evals/check.sh`, y validación del formato con `check.sh --formato`.
+- b6: cuatro reglas mecánicas para pantallas con `@bnexchile/data-table` (`scripts/table-rules.sh`): orden o filtro en el navegador, suma en JavaScript, descarga sin autorización y modo `client` sin evidencia. Con `TABLE_RULES=fail` el PR no se aprueba. Una línea `BROWSER_CHECK=pass` con `specs=0` ya no acredita una pantalla.
 
 ## [3.0.0] — 2026-12-29
 

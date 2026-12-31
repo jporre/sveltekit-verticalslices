@@ -34,7 +34,7 @@ Por eso el nombre de una remote function es `verbo_sustantivo`, único y descrip
   {/snippet}
 
   {#snippet failed(error, reset)}
-    {const e = $derived(error as App.Error)}
+    {const e = $derived(error as App.Error & { errorId?: string })}
     <p data-region-error={nombre} data-error-id={e.errorId} role="alert" class="text-destructive text-sm">
       {e.message}
       {#if e.errorId}<small>({e.errorId})</small>{/if}

@@ -1,12 +1,12 @@
 # Variantes de una pantalla
 
-La pantalla base (lista, crear, editar, eliminar) es el ejemplo de `../SKILL.md`. Este archivo trae solo lo que cambia en cada variante. Todas siguen el mismo contrato: dos archivos, guard en la primera línea, zod, SQL-first, `await` dentro de `<Region>`, refresco en la misma respuesta y prueba en navegador.
+La pantalla base (lista, crear, editar, eliminar) es el ejemplo de `../SKILL.md`. Este archivo trae solo lo que cambia en cada variante. Una pantalla con tabla no sale de aquí: sale del skill `bt1-data-table`, con `@bnexchile/data-table`. Las demás siguen el mismo contrato: dos archivos, guard en la primera línea, zod, SQL-first, `await` dentro de `<Region>`, refresco en la misma respuesta y prueba en navegador.
 
 Los imports de servidor son los del ejemplo base (`#lib/server/auth.ts`, `#lib/server/db/index.ts`, `#lib/server/db/schema.ts`). Sigue las rutas que el repo ya usa.
 
 ## 1. Lista con búsqueda y paginación
 
-PostgreSQL filtra, ordena, pagina y cuenta en una sentencia. La página solo guarda el estado de los filtros.
+Solo para una lista simple, sin tabla. PostgreSQL filtra, ordena, pagina y cuenta en una sentencia. La página solo guarda el estado de los filtros.
 
 ```ts
 const filtro = z.object({
@@ -61,7 +61,11 @@ export const get_clientes = query(filtro, async ({ buscar, estado, pagina }) => 
 </Region>
 ```
 
-`onchange`, no `bind:value`: una petición cuando el usuario confirma, no una por tecla. Una tabla con orden por columna, columnas configurables o export usa el skill `bt1-data-table`.
+`onchange`, no `bind:value`: una petición cuando el usuario confirma, no una por tecla. Si los registros van en una tabla, usa el skill `bt1-data-table`.
+
+### Exportar una tabla
+
+`bt1-data-table` genera la exportación cuando el pedido la pide: sigue [`exportacion.md`](../../bt1-data-table/references/exportacion.md). El contrato del paquete es una descarga binaria: la propiedad `exporter` de `<DataTable>` hace un `fetch` a una ruta `+server.ts` propia, no a una remote function. Esa ruta valida con `exportSchema(config)`, exige el permiso de exportar, toma la organización de la sesión, aplica el límite de filas y responde con `xlsxResponse` de `@bnexchile/data-table/server`. La revisión de PR rechaza lo contrario (`tabla-descarga-sin-autorizacion`). No armes el archivo en el navegador.
 
 ## 2. Detalle en un diálogo
 

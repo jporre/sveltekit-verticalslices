@@ -75,7 +75,7 @@ El mismo repo funciona como [paquete pi](https://pi.dev/packages), sin paso extr
 
 ```bash
 pi install /ruta/a/b-pipeline-market                              # checkout local
-pi install git:github.com/jporre/sveltekit-verticalslices@v3.0.0  # git
+pi install git:github.com/jporre/sveltekit-verticalslices@v4.0.0  # git
 ```
 
 pi descubre los skills de `skills/` (invocables como `/skill:b7-issue-to-pr CUST-42`) y carga la extensión `pi/b-pipeline-compat.ts`. La extensión usa los mismos scripts de hook que Claude Code (bloqueo de `git worktree add` directo, bloqueo de dumps de `.env`, symlinks de `.env*` a los worktrees) y exporta `CLAUDE_PLUGIN_ROOT` para que los scripts del plugin resuelvan su raíz igual que en Claude Code.
@@ -109,9 +109,9 @@ Skills are namespaced `b-pipeline:<skill>`.
 | **b2-build-feature** | The SvelteKit build guide: a screen is two files — `+page.svelte` (presentation: runes and isolated regions) and `data.remote.ts` (security and data: guard, zod, SQL, refresh). Never `load`, never form actions: reads are `query`, forms are the remote `form`. Each data block sits in a named `<Region>` so one failure does not take the screen down and every error and remote call can be found in telemetry. `check-slice.sh` rejects old Svelte 4 / SvelteKit 2 syntax; `browser-check.sh` proves the screen in a real browser. |
 | **b3-git-commit** | Conventional commits with intelligent staging and a clean-tree gate. The message of a Plan task starts with `KEY-N`. |
 | **b4-pull-request** | Creates the PR (`--plan=KEY-N` or `--issue=N`, `--body-file`). |
-| **b6-pr-review** | Reviews a PR across five areas and emits `B6_VERDICT ... blockers=N`, with ` human=required` when a person must look. Reads the `LOCAL_CI=...` and `BROWSER_CHECK=...` lines instead of re-running tests; a PR that touches a screen without `BROWSER_CHECK=pass` for its last commit is a blocker. Flags `--auto` (called by an orchestrator) and `--light`. |
+| **b6-pr-review** | Reviews a PR across five areas and emits `B6_VERDICT ... blockers=N`, with ` human=required` when a person must look. Reads the `LOCAL_CI=...` and `BROWSER_CHECK=...` lines instead of re-running tests; a PR that touches a screen without `BROWSER_CHECK=pass` and `specs` above 0 for its last commit is a blocker. Screens built on `@bnexchile/data-table` also go through `table-rules.sh` (`skills/b6-pr-review/references/table-rules.md`); `TABLE_RULES=fail` blocks approval. Flags `--auto` (called by an orchestrator) and `--light`. |
 | **b9-close** | Finishes a PR: commits and pushes anything pending, runs the review if missing, merges with the repo's merge strategy, closes the Plan task (checklist, comment, `completed`) and removes the worktree and branch. |
-| **bt1-data-table** | Client-side data table on `@tanstack/svelte-table` v9, fed by a fetch-once Remote Function `query`: sorting, filters, global search, group-by, column persistence, pagination, XLSX export, cards and kanban views. |
+| **bt1-data-table** | Every screen with a table. Generates columns, remote functions, the database query (PostgreSQL or MongoDB) and the browser test for a screen that uses `@bnexchile/data-table`. The table runs on the server by default; `client` mode needs measured evidence. |
 | **qw** | Quick-wins mode for small changes, **user-invoked only**. `/b-pipeline:qw [change]`: execute exactly what was dictated, test only what was touched, short report. |
 
 > The `bN-` prefixes reflect creation order, not execution order. Directories are never renamed.
@@ -250,3 +250,18 @@ Installing the plugin registers the hooks in `hooks/hooks.json`. Each one has a 
 | `b9-close` leaves the PR open | `blockers>0`, ` human=required`, or a conflict | Fix the blockers in the same PR, or look at the case the line names |
 | A blocked `git worktree add` | The hook wants `setup-worktree.sh` | `bash skills/b1-add-worktree/scripts/setup-worktree.sh <branch>` |
 | An old worktree still has the budget pre-commit hook | Installed by a version before 2.0.0 | Inside that worktree: `git config --worktree --unset core.hooksPath` |
+
+---
+
+## 11. Compatibilidad con @bnexchile/data-table
+
+Las pantallas con tabla usan el paquete `@bnexchile/data-table`, que el skill `bt1-data-table` genera. Esta matriz indica con qué versiones se usa cada plugin.
+
+| Plugin b-pipeline | `@bnexchile/data-table` | Svelte | SvelteKit | zod | Base de datos |
+| --- | --- | --- | --- | --- | --- |
+| 4.0.x | 1.0.x (candidata `1.0.0-rc.1`) | 5.63 o superior | 3.7 o superior | 4.6 o superior | PostgreSQL 18 con `drizzle-orm`, o MongoDB 8 |
+| 3.x | No usa el paquete: las tablas se copian con TanStack | 5.63 o superior | 3.7 o superior | No aplica | No aplica |
+
+Mientras la 1.0.0 no se publique, la candidata se instala con la etiqueta `next` (`pnpm add @bnexchile/data-table@next zod`); después, sin etiqueta.
+
+El plugin 4.0.x cambia la forma de construir tablas. `check-slice.sh` rechaza una tabla hecha a mano o copiada. Un repo con tablas propias migra con la [receta de migración](skills/bt1-data-table/references/migracion.md), que incluye los pasos y la reversión de cada etapa.

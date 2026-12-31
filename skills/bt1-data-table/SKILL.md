@@ -9,11 +9,11 @@ Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. L
 
 La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden y la visibilidad de las columnas).
 
-## Lo que el paquete no hace
+## Lo que esta skill no genera
 
-El paquete entrega lectura en el servidor o en el navegador, columnas, filtros, orden, totales, selección, ficha y temas. No tiene kanban, tarjetas, agrupación, vistas guardadas, exportación ni edición en celda. No las simules.
+Genera lectura en el servidor o en el navegador, columnas, filtros, orden, totales, selección, ficha y temas. No tiene plantilla para kanban, tarjetas, agrupación, vistas guardadas, exportación ni edición en celda. No las simules.
 
-Una pantalla que ya existe y usa kanban o tarjetas conserva su versión anterior: no la migres y dilo. Para una pantalla nueva que las pida, informa que el paquete no las tiene.
+Una pantalla que ya existe y usa kanban o tarjetas conserva su versión anterior: no la migres y dilo. Para una pantalla nueva que pida algo de esa lista, informa que la skill todavía no lo genera.
 
 ## Pasos
 

@@ -25,9 +25,14 @@
 #      invalidateAll, searchParams en un .svelte (el estado de interfaz es $state).
 #   9. (WARNING) +page.svelte / +layout.svelte que lee datos con await sin <Region> ni
 #      <svelte:boundary> (references/regiones-y-telemetria.md).
+#  10. Tabla hecha a mano o copiada: <table>, Table.Root, components/ui/(data-)table, TanStack Table,
+#      un DataTable que no viene de @bnexchile/data-table o un archivo de componente de tabla NUEVO.
+#  11. Pantalla con tabla (su carpeta usa <DataTable> del paquete) tocada por el cambio: un *.remote.ts
+#      de la pantalla valida con tableSchema de @bnexchile/data-table/server (bt1-data-table).
+#  12. La misma pantalla declara su modo en el bloque bt1-modo (bt1-data-table/references/modo.md).
 #
-# Los checks 7 y 8 miran solo líneas agregadas: editar un archivo antiguo sin sumar
-# sintaxis vieja no es violación.
+# Los checks 7, 8 y 10 miran solo líneas y archivos agregados: editar un archivo antiguo sin sumar
+# sintaxis vieja ni tabla propia no es violación. En el repo del propio paquete no corren 10 a 12.
 #
 # Exit codes estables:
 #   0  sin violaciones (puede haber WARNINGs)
@@ -59,6 +64,23 @@ TAB="$(printf '\t')"
 UNTRACKED="$(git -c core.quotePath=false ls-files --others --exclude-standard | sed "s/^/A${TAB}/")"
 [ -n "$UNTRACKED" ] && CHANGED="${CHANGED:+$CHANGED
 }${UNTRACKED}"
+
+# El repo del paquete sí define la tabla.
+reglas_tabla=1
+grep -qsE '"name"[[:space:]]*:[[:space:]]*"@bnexchile/data-table"' package.json && reglas_tabla=0
+pantallas=""
+
+usa_tabla() { # usa_tabla <carpeta>: sus .svelte pintan el DataTable del paquete
+  grep -qsE '<DataTable([[:space:]/>]|$)' "$1"/*.svelte && grep -qsE "from ['\"]@bnexchile/data-table['\"]" "$1"/*.svelte
+}
+pantalla_con_tabla() { # carpeta del archivo o un padre con tabla, sin salir del feature
+  local d; d="$(dirname "$1")"
+  while :; do
+    if usa_tabla "$d"; then echo "$d"; return 0; fi
+    d="$(dirname "$d")"
+    case "$(basename "$d")" in .|routes|src|\(*\)) return 0 ;; esac
+  done
+}
 
 violations=0
 warnings=0
@@ -119,6 +141,33 @@ while IFS=$'\t' read -r status path rest; do
     esac
   fi
 
+  # --- Check 10: la tabla es la del paquete ---
+  if [ "$reglas_tabla" = 1 ]; then
+    case "$path" in
+      *.e2e.ts|*.test.ts|*.spec.ts) ;;
+      src/*.svelte|src/*.ts)
+        if [ -n "$added" ]; then
+          case "$path" in
+            src/routes/*.svelte|src/lib/components/*.svelte)
+              legado viol '<(table|Table\.Root)([[:space:]/>]|$)' "tabla hecha a mano — usar @bnexchile/data-table (skill bt1-data-table)" ;;
+          esac
+          legado viol "components/ui/(data-)?table[/'\"]|@tanstack/(svelte-table|table-core)|createSvelteTable" "infraestructura de tabla propia o copiada — usar @bnexchile/data-table (skill bt1-data-table)"
+          added="$(printf '%s\n' "$added" | grep -vE "@bnexchile/data-table['\"]" || true)"
+          legado viol "import[^'\"]*[^A-Za-z]DataTable([^A-Za-z][^'\"]*)?[[:space:]]from[[:space:]]*['\"]" "DataTable que no viene del paquete — importar de @bnexchile/data-table"
+          if [ "$status" = A ]; then
+            case "$path" in
+              src/lib/*/data-table/*|src/lib/data-table/*|src/routes/*/components/data-table/*|*DataTable*.svelte|*data-table*.svelte)
+                viol "componente de tabla NUEVO (copiado o propio) — la tabla es la de @bnexchile/data-table: $path" ;;
+            esac
+          fi
+        fi ;;
+    esac
+  fi
+  case "$path" in
+    src/routes/*) [ "$reglas_tabla" = 1 ] && pantallas="$pantallas
+$(pantalla_con_tabla "$path")" ;;
+  esac
+
   # --- Check 9 (WARNING): await de datos en la página sin región ---
   case "$base" in
     +page.svelte|+layout.svelte)
@@ -171,6 +220,19 @@ while IFS=$'\t' read -r status path rest; do
       warn "archivo NUEVO en \$lib — justificar como transversal 3+ features o mover al slice: $path" ;;
   esac
 done <<< "$CHANGED"
+
+# --- Checks 11 y 12: cada pantalla con tabla que el cambio toca ---
+while IFS= read -r d; do
+  [ -n "$d" ] || continue
+  pagina="$(grep -lE '<DataTable([[:space:]/>]|$)' "$d"/*.svelte | head -1)"
+  conforme=0
+  for r in "$d"/*.remote.ts; do
+    if grep -qs '@bnexchile/data-table/server' "$r" && grep -qs 'tableSchema(' "$r"; then conforme=1; fi
+  done
+  [ "$conforme" = 1 ] || viol "pantalla con tabla sin función remota conforme: ningún *.remote.ts de $d valida con tableSchema de @bnexchile/data-table/server (bt1-data-table/references/remoto.md): $pagina"
+  modo="$(cat "$d"/*.svelte | awk '/^[ \t]*bt1-modo[ \t\r]*$/{p=1;next} /-->/{p=0} p' | grep -E '^[[:space:]]*modo:[[:space:]]*(server|client)[[:space:]]*$' || true)"
+  [ -n "$modo" ] || viol "pantalla con tabla sin modo declarado: falta el bloque bt1-modo con «modo: server|client» (bt1-data-table/references/modo.md): $pagina"
+done <<< "$(printf '%s\n' "$pantallas" | sort -u)"
 
 echo ""
 if [ "$violations" -eq 0 ]; then

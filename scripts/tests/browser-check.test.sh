@@ -134,6 +134,17 @@ correr env CI_BASE=feat/vacio bash "$B" "$r"
 check "solo código compartido y ninguna prueba en el repo: sin-pantallas" "$([ "$rc" = 0 ] && es 'motivo=sin-pantallas$'; echo $?)"
 git -C "$r" checkout -q feat/y
 
+cat >"$r/doble.sh" <<'DOBLE'
+#!/usr/bin/env bash
+printf '\n  2 skipped\n'
+DOBLE
+correr bash "$B" "$r" "$r/src/routes/pedidos/pedidos.e2e.ts"
+check "todas las pruebas saltadas: cero ejecutadas es fail" "$([ "$rc" = 1 ] && es '^BROWSER_CHECK=fail specs=1 .*motivo=sin-pruebas-ejecutadas$'; echo $?)"
+printf '#!/usr/bin/env bash\nprintf "  1 skipped\\n  3 passed (2s)\\n"\n' >"$r/doble.sh"
+correr bash "$B" "$r" "$r/src/routes/pedidos/pedidos.e2e.ts"
+check "algunas saltadas y otras en verde: pass" "$([ "$rc" = 0 ] && es '^BROWSER_CHECK=pass '; echo $?)"
+git -C "$r" checkout -q -- doble.sh
+
 correr bash "$B" "$r" --bogus
 check "argumento desconocido: exit 2" "$([ "$rc" = 2 ] && es 'motivo=argumento-desconocido$'; echo $?)"
 
@@ -145,6 +156,25 @@ correr bash "$B" "$r" --crear
 check "--crear deja config, fixtures, Region y el ignore de test-results" "$([ "$rc" = 0 ] && es '^BROWSER_CREADO=' && [ -f "$r/playwright.config.ts" ] && [ -f "$r/e2e/fixtures.ts" ] && [ -f "$r/src/lib/components/Region.svelte" ] && grep -q '^/test-results/$' "$r/.gitignore"; echo $?)"
 correr bash "$B" "$r" --crear
 check "--crear no pisa lo que existe" "$([ "$rc" = 0 ] && es 'ya-existe'; echo $?)"
+
+tb="$TMP/tabla"
+git init -q -b main "$tb"
+mkdir -p "$tb/.b-pipeline" "$tb/src/routes/ops"
+cp "$r/doble.sh" "$tb/doble.sh"
+printf '{ "browser_check": "./doble.sh" }\n' >"$tb/.b-pipeline/project.json"
+printf '{\n  "dependencies": {\n    "@bnexchile/data-table": "^1.0.0"\n  }\n}\n' >"$tb/package.json"
+echo a >"$tb/src/routes/ops/+page.svelte"
+echo a >"$tb/src/routes/ops/ops.e2e.ts"
+commit "$tb" base
+git -C "$tb" checkout -q -b feat/x
+echo a >"$tb/src/routes/ops/columnas.ts"
+echo a >"$tb/src/routes/ops/consulta.server.ts"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "columnas o consulta de una tabla: corre la prueba de la pantalla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q '^specs=src/routes/ops/ops.e2e.ts$' "$BC_LOG"; echo $?)"
+git -C "$tb" clean -qfd
+sed 's/1\.0\.0/1.1.0/' "$tb/package.json" >"$tb/p" && mv "$tb/p" "$tb/package.json"
+: >"$BC_LOG"; correr bash "$B" "$tb"
+check "otra versión del paquete: corre las pruebas de tabla" "$([ "$rc" = 0 ] && es 'specs=1 ' && grep -q 'ops.e2e.ts' "$BC_LOG"; echo $?)"
 
 m="$TMP/mono"
 git init -q -b main "$m"

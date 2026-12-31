@@ -34,6 +34,7 @@ Otros archivos se agregan en la misma carpeta solo cuando hacen falta:
 
 | Archivo                                     | Cuándo se justifica                                                                 |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `columnas.ts`, `consulta.server.ts`         | Pantalla con tabla (ver «Pantallas con tabla»)                                      |
 | `NombreComponente.svelte`                   | Un bloque se repite dentro del feature, o `+page.svelte` ya no se lee de una pasada |
 | `schemas.ts`                                | El cliente necesita el schema zod (validación `preflight` de un formulario)         |
 | `constantes.ts`                             | Opciones de select, labels de estados o config fija del feature                     |
@@ -71,6 +72,22 @@ function. Detalle: `remote-functions.md`, sección «Autenticación y autorizaci
 - **Prohibido `event.fetch`**: la remote function llama a Drizzle o a un cliente API directo, NUNCA a otro endpoint propio vía HTTP. Es la misma capa de indirección prohibida al cliente, en su variante server.
 - **Remote functions por default**: type-safe, se llaman desde cualquier parte, corren siempre en el servidor (acceso seguro a variables de entorno y a la base) y se consumen con `await` directo en el componente. Cada llamada es un span con el nombre de la función (`regiones-y-telemetria.md`).
 - **`load()` no se usa para datos**: la deduplicación de queries por request hace gratis compartir una misma `query` entre componentes y páginas (el caso que antes justificaba `load`). No se crean `+page.server.ts` ni `+layout.server.ts` (un `+page.ts` solo con opciones de página); `+server.ts` solo para consumidores externos (webhooks, callbacks de OAuth, binarios, healthcheck, sitemap) — nunca para datos internos.
+
+## Pantallas con tabla
+
+Toda pantalla con tabla usa `@bnexchile/data-table` por medio del skill `bt1-data-table`, con PostgreSQL o MongoDB. La aplicación no define componentes de tabla. La slice tiene:
+
+| Archivo | Contenido |
+| --- | --- |
+| `+page.svelte` | bloque `bt1-modo`, `<Region>` y `<DataTable>` |
+| `columnas.ts` | tipo de la fila, columnas y zona horaria |
+| `data.remote.ts` | guard y validación con `tableSchema` (y `totalsSchema`, `optionsSchema`, `selectionSchema`) de `@bnexchile/data-table/server` |
+| `consulta.server.ts` | filtros, orden, página, totales y opciones en la base |
+| `<feature>.e2e.ts` | prueba de navegador de la tabla |
+
+La especificación de la slice (la tarea, el issue o el plan) declara el modo de la tabla, `server` o `client`, y su evidencia. El bloque `bt1-modo` de `+page.svelte` la deja escrita (`bt1-data-table/references/modo.md`). Sin evidencia el modo es `server`.
+
+`check-slice.sh` falla si la pantalla define o copia su tabla, si ningún `*.remote.ts` valida con `tableSchema` o si falta el modo.
 
 ## Constantes y schemas
 
@@ -146,3 +163,4 @@ un feature que ya la tiene, actualizarla en el mismo PR si el cambio invalida lo
 8. Tests dentro del feature, junto al archivo que prueban o en su `tests/` si el repo usa ese layout.
 9. Toda carpeta de ruta con `.svelte` o `*.remote.ts` tocados tiene su `*.e2e.ts` (propio o del feature).
 10. Todo `await` de datos en un `.svelte` está dentro de `<Region>` o de un `<svelte:boundary>` con `failed`.
+11. Toda tabla es `<DataTable>` de `@bnexchile/data-table`, con función remota conforme y modo declarado (ver «Pantallas con tabla»).

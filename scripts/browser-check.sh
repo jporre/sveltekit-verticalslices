@@ -15,9 +15,11 @@
 #     carpeta no tiene, sube hasta la primera que tenga, sin salir del feature (no usa la prueba de
 #     src/routes ni la de un grupo «(x)»). Un .svelte o *.remote.ts tocado fuera de src/routes
 #     (un componente compartido) corre todas las pruebas de src/routes.
+#     En una pantalla con tabla, columnas.ts y consulta.server.ts cuentan como tocados.
+#     Cambiar la versión de @bnexchile/data-table en package.json corre todas las pruebas de src/routes.
 #     «Tocado» = diferencia contra la base (CI_BASE, o la rama por defecto), cambios sin commit y
 #     archivos nuevos. Un archivo borrado no cuenta.
-#   - El cambio no toca ningún .svelte ni *.remote.ts bajo src: no hay nada que probar (motivo=sin-interfaz).
+#   - El cambio no toca nada de eso ni ningún .svelte ni *.remote.ts bajo src: no hay nada que probar (motivo=sin-interfaz).
 #   - Una carpeta de ruta tocada sin prueba, propia o de su feature: motivo=sin-spec, exit 2.
 #     La prueba se escribe con la pantalla.
 #   - Solo se tocó código compartido y el repo todavía no tiene ninguna prueba: motivo=sin-pantallas (pass).
@@ -25,6 +27,8 @@
 # Servidor: con ./dev.sh (worktree de b1) usa su puerto, exporta E2E_ORIGIN y levanta el servidor
 # si nadie escucha; lo detiene al terminar. Sin dev.sh, el playwright.config del repo decide.
 # Un puerto ocupado por otro checkout es motivo=puerto-ajeno: ese servidor sirve otra rama.
+#
+# Si todas las pruebas quedan saltadas, no se ejecutó ninguna: fail, motivo=sin-pruebas-ejecutadas.
 #
 # Comando por defecto: <pm> exec playwright test <specs> --workers=1 --reporter=line.
 # Otro comando: clave browser_check de .b-pipeline/project.json (recibe los specs como argumentos).
@@ -123,10 +127,16 @@ if [ "${#specs[@]}" -eq 0 ]; then
     fi
   fi
   if [ -z "$base" ] && [ "$sha" != sin-commits ]; then terminar fail 0 - sin-base 2; fi
+  mb=""
+  [ -n "$base" ] && mb="$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")"
   tocados="$({
-    [ -n "$base" ] && g diff --name-only --relative --diff-filter=d "$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")" 2>/dev/null
-    g ls-files --others --exclude-standard
-  } | grep -E '^src/.*(\.svelte|\.remote\.ts)$' | sort -u)"
+    {
+      [ -n "$mb" ] && g diff --name-only --relative --diff-filter=d "$mb" 2>/dev/null
+      g ls-files --others --exclude-standard
+    } | grep -E '^src/.*(\.svelte|\.remote\.ts)$|^src/routes/(.*/)?(columnas|consulta\.server)\.ts$'
+    # Otra versión del paquete cambia todas las tablas: cuenta como código compartido.
+    [ -n "$mb" ] && g diff -U0 "$mb" -- package.json 2>/dev/null | grep -qE '^[+-][[:space:]]*"@bnexchile/data-table"' && echo package.json
+  } | sort -u)"
   [ -n "$tocados" ] || terminar pass 0 - sin-interfaz
 
   sin_prueba=""; compartido=0
@@ -214,5 +224,10 @@ if [ -z "${E2E_ORIGIN:-}" ] && [ -x ./dev.sh ]; then
 fi
 
 if bash -c "$cmd \"\$@\"" browser-check "${specs[@]}" >"$log" 2>&1; then st=pass; else st=fail; fi
+# Saltar todas las pruebas termina en 0: eso es no haber probado nada.
+motivo=""
+if [ "$st" = pass ] && grep -qE '^ *[0-9]+ (skipped|did not run)' "$log" && ! grep -qE '^ *[0-9]+ (passed|flaky)' "$log"; then
+  st=fail; motivo=sin-pruebas-ejecutadas
+fi
 [ "$st" = fail ] && grep -vE '^\[WebServer\] *$|^$' "$log" | tail -n 40
-terminar "$st" $(($(date +%s) - t0)) "$log"
+terminar "$st" $(($(date +%s) - t0)) "$log" "$motivo"

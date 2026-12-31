@@ -13,6 +13,7 @@
 - DT-63: la regla `tabla-descarga-sin-autorizacion` detecta una ruta de exportación sin `requirePermission`.
 - DT-63: `tabla-orden-en-navegador` ya no marca `page.data.permisos.filter` ni la lista de un menú llamada `items`.
 - DT-63: un cambio solo en `consulta.server.ts`, `columnas.ts` o la ruta de exportación exige prueba de navegador, en `browser-check.sh` y en la revisión de PR.
+- DT-63: un `+layout.svelte` tocado directamente en `src/routes` o en un grupo `(x)` corre las pruebas de navegador de todas las pantallas de esa carpeta; antes `browser-check.sh` terminaba en `sin-spec`.
 - DT-63: la plantilla de MongoDB conserva la hora de las columnas `datetime`, completa la copia plegada de todas las columnas de texto y no falla al buscar sin columnas `searchable`.
 - DT-63: la receta de migración declara `variables` en `src/env.ts`, pasa `quien` en la comparación, completa el renombrado del retiro y la reversión, y lista todas las preferencias guardadas.
 - DT-63: la candidata del paquete se instala con `@next`; b2 y b10 describen lo que bt1 genera y lo que imprime `browser-check.sh`.

@@ -100,6 +100,15 @@ echo a >"$r/src/routes/(app)/ventas/ventas.e2e.ts"; commit "$r" prueba
 : >"$BC_LOG"; correr bash "$B" "$r"
 check "feature dentro de un grupo: corre su prueba" "$([ "$rc" = 0 ] && grep -q 'specs=src/routes/(app)/ventas/ventas.e2e.ts$' "$BC_LOG"; echo $?)"
 
+echo a >"$r/src/routes/(app)/+layout.svelte"; commit "$r" diseno
+: >"$BC_LOG"; correr bash "$B" "$r"
+check "diseño de un grupo: corre todas las pruebas del grupo" "$([ "$rc" = 0 ] && es 'specs=3 ' && grep -q 'otra.e2e.ts' "$BC_LOG" && grep -q 'grupo.e2e.ts' "$BC_LOG" && ! grep -q 'raiz.e2e.ts' "$BC_LOG"; echo $?)"
+git -C "$r" checkout -q -b feat/grupo-vacio main
+mkdir -p "$r/src/routes/(vacio)"
+echo a >"$r/src/routes/(vacio)/+layout.svelte"; commit "$r" vacio
+correr bash "$B" "$r"
+check "diseño de un grupo sin ninguna prueba: sin-spec" "$([ "$rc" = 2 ] && es 'motivo=sin-spec$'; echo $?)"
+
 git -C "$r" checkout -q -b feat/compartido main
 mkdir -p "$r/src/lib/components"
 echo a >"$r/src/lib/components/Caja.svelte"; commit "$r" caja

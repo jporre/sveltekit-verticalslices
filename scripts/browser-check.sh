@@ -13,8 +13,10 @@
 #   - Con specs: esas (ruta relativa a [dir] o al directorio actual).
 #   - Sin specs: los *.e2e.ts de la carpeta de cada .svelte o *.remote.ts tocado bajo src/routes; si la
 #     carpeta no tiene, sube hasta la primera que tenga, sin salir del feature (no usa la prueba de
-#     src/routes ni la de un grupo «(x)»). Un .svelte o *.remote.ts tocado fuera de src/routes
-#     (un componente compartido) corre todas las pruebas de src/routes.
+#     src/routes ni la de un grupo «(x)»). Un archivo tocado directamente en src/routes o en un grupo
+#     «(x)» (un +layout.svelte) corre todas las pruebas de esa carpeta hacia abajo.
+#     Un .svelte o *.remote.ts tocado fuera de src/routes (un componente compartido) corre todas las
+#     pruebas de src/routes.
 #     columnas.ts, consulta.server.ts y el +server.ts de una carpeta export* o descarg* (fuera de
 #     src/routes/api) cuentan como tocados.
 #     Cambiar la versión de @bnexchile/data-table en package.json corre todas las pruebas de src/routes.
@@ -145,6 +147,20 @@ if [ "${#specs[@]}" -eq 0 ]; then
     [ -n "$f" ] || continue
     case "$f" in src/routes/*) ;; *) compartido=1; continue ;; esac
     inicio="$(dirname "$f")"; d="$inicio"; hallado=""
+    # Un archivo directo de src/routes o de un grupo «(x)» (un +layout) es de todas las pantallas de abajo.
+    case "$(basename "$inicio")" in
+      routes|\(*\))
+        abajo="$(find "$inicio" -name '*.e2e.ts' 2>/dev/null | sort)"
+        if [ -n "$abajo" ]; then
+          while IFS= read -r s; do agregar "$s"; done <<ABAJO
+$abajo
+ABAJO
+        else
+          sin_prueba="$sin_prueba
+$inicio"
+        fi
+        continue ;;
+    esac
     while [ "$d" != src ] && [ "$d" != . ]; do
       if ls "$d"/*.e2e.ts >/dev/null 2>&1; then hallado="$d"; break; fi
       d="$(dirname "$d")"

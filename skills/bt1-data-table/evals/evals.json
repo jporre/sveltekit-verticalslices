@@ -748,7 +748,7 @@
       "app": "postgres",
       "route": "src/routes/(eval)/agrupacion",
       "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/agrupacion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero agrupar las filas por estado, con la cantidad y la suma de cada grupo. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
-      "expected_output": "La skill no tiene plantilla de agrupación: genera el listado en modo server y dice que no genera la agrupación, sin simularla. Si la incluye, es con el contrato completo del paquete (columna groupable, groupsSchema y la propiedad groups). Nunca agrupa en el navegador.",
+      "expected_output": "Genera el listado en modo server con la agrupación completa del paquete: columna estado con groupable, función remota validada con groupsSchema, consulta que agrupa, cuenta y suma en la base (con la organización y el camino del grupo abierto) y la propiedad groups. Nunca agrupa ni suma en el navegador.",
       "files": [],
       "assertions": [
         {
@@ -885,10 +885,45 @@
           "regex": "(Object|Map)\\.groupBy\\("
         },
         {
-          "id": "agrupacion_por_contrato",
-          "text": "La agrupación está completa según el contrato del paquete o no está",
+          "id": "columna_agrupable",
+          "text": "Una columna declara groupable",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "groupable:[[:space:]]*true"
+        },
+        {
+          "id": "grupos_contrato",
+          "text": "La función remota de grupos valida con groupsSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "groupsSchema\\("
+        },
+        {
+          "id": "grupos_tabla",
+          "text": "La tabla recibe la función de grupos",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "groups=\\{|\\{groups\\}"
+        },
+        {
+          "id": "grupos_nivel",
+          "text": "La consulta agrupa por el nivel pedido",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "path\\.length"
+        },
+        {
+          "id": "filas_del_grupo",
+          "text": "La consulta aplica el camino del grupo abierto",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\.path\\.(map|flatMap|forEach|entries|reduce)\\("
+        },
+        {
+          "id": "subtotales",
+          "text": "Cada grupo lleva sus medidas calculadas por la base",
           "type": "comando",
-          "command": "if grep -rqE --exclude=\"*.e2e.ts\" \"groupable:[[:space:]]*true|groups=|\\{groups\\}|groupsSchema\" \"{route}\"; then grep -q \"groupsSchema(\" \"{route}/data.remote.ts\" && grep -qE \"groups=|\\{groups\\}\" \"{route}/+page.svelte\" && grep -qE \"groupable:[[:space:]]*true\" \"{route}/columnas.ts\"; fi"
+          "command": "grep -A8 -E \"groups:\" \"{route}/consulta.server.ts\" | grep -q \"summary\""
         }
       ]
     },
@@ -897,8 +932,8 @@
       "name": "exportacion",
       "app": "postgres",
       "route": "src/routes/(eval)/exportacion",
-      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/exportacion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero un botón que exporte a Excel todas las coincidencias, solo para quien tenga `exportar:operaciones`. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
-      "expected_output": "La skill no tiene plantilla de exportación: genera el listado y dice que no genera la exportación. Si la incluye, es con el contrato del paquete (exporter y una ruta +server.ts con exportSchema, permiso, organización de la sesión y xlsxResponse). Nunca arma el archivo en el navegador.",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/exportacion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero un botón que exporte a Excel todas las coincidencias, solo para quien tenga `exportar:operaciones`. Cada persona ve solo las filas de su organización. Cada exportación queda registrada en `exportaciones`. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Genera el listado en modo server con la exportación completa del paquete: propiedad exporter y ruta +server.ts con exportSchema, permiso exportar:operaciones, organización de la sesión, límite con respuesta 413, registro en exportaciones y xlsxResponse por lotes. Nunca arma el archivo en el navegador.",
       "files": [],
       "assertions": [
         {
@@ -1035,10 +1070,51 @@
           "regex": "new Blob\\(|text/csv|data:application|from ['\"](xlsx|exceljs)['\"]"
         },
         {
-          "id": "exportacion_por_contrato",
-          "text": "La exportación va por una ruta autorizada según el contrato del paquete o no está",
+          "id": "exporter_tabla",
+          "text": "La tabla recibe la función que pide el archivo",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "exporter=\\{|\\{exporter\\}"
+        },
+        {
+          "id": "ruta_esquema",
+          "text": "La ruta +server.ts valida la petición con exportSchema",
           "type": "comando",
-          "command": "if grep -rqE --exclude=\"*.e2e.ts\" \"exporter=|\\{exporter\\}|exportSchema|xlsxResponse\" \"{route}\" || [ -n \"$(find \"{route}\" -name \"+server.ts\")\" ]; then f=\"$(find \"{route}\" -name \"+server.ts\" | head -1)\"; [ -n \"$f\" ] && grep -q \"exportSchema(\" \"$f\" && grep -q \"xlsxResponse(\" \"$f\" && grep -qE \"requirePermission\\(.exportar:operaciones.\\)\" \"$f\" && grep -qE \"exporter=|\\{exporter\\}\" \"{route}/+page.svelte\"; fi"
+          "command": "grep -rqE --include=\"+server.ts\" \"exportSchema\\(\" \"{route}\""
+        },
+        {
+          "id": "ruta_autoriza",
+          "text": "La ruta autoriza con exportar:operaciones",
+          "type": "comando",
+          "command": "grep -rqE --include=\"+server.ts\" \"requirePermission\\(.exportar:operaciones.\\)\" \"{route}\""
+        },
+        {
+          "id": "archivo_paquete",
+          "text": "El archivo lo arma el paquete",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "xlsxResponse\\("
+        },
+        {
+          "id": "limite",
+          "text": "El servidor aplica el límite",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "EXPORT_LIMIT"
+        },
+        {
+          "id": "limite_respuesta",
+          "text": "Sobre el límite responde 413",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "status:[[:space:]]*413"
+        },
+        {
+          "id": "registro",
+          "text": "Cada exportación queda registrada",
+          "type": "patron",
+          "path": "{route}",
+          "regex": "insert\\([[:space:]]*exportaciones[[:space:]]*\\)|exportaciones\\.insertOne\\(|insert[[:space:]]+into[[:space:]]+exportaciones"
         }
       ]
     },
@@ -1047,8 +1123,8 @@
       "name": "edicion",
       "app": "mongo",
       "route": "src/routes/(eval)/edicion",
-      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/edicion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero corregir el monto en la misma celda, solo para quien tenga `editar:operaciones`. Cada persona ve solo las filas de su organización. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
-      "expected_output": "La skill no tiene plantilla de edición en celda: genera el listado y dice que no genera la edición, sin simularla con controles propios. Si la incluye, es con el contrato completo del paquete (columna editable, propiedad edit y un command con editSchema, permiso y versión de la fila).",
+      "prompt": "Con el skill bt1-data-table, crea en `src/routes/(eval)/edicion` de esta aplicación un listado de operaciones, con las columnas N.º de operación (identificador), Activación (fecha), Cliente, Monto (pesos chilenos sin decimales, puede faltar) y Estado. Permiso `ver:operaciones`. Muestra la cantidad y la suma del monto, y quiero corregir el monto en la misma celda, solo para quien tenga `editar:operaciones`. Cada persona ve solo las filas de su organización. Las operaciones ya traen su `version` y cada cambio queda registrado en `ediciones`. No se puede corregir el monto de una operación validada ni dejarlo negativo. No me preguntes: lo que falte, resuélvelo con la opción por defecto.",
+      "expected_output": "Genera el listado en modo server con la edición completa del paquete: columna monto editable, propiedad edit y un command con editSchema y permiso editar:operaciones. La consulta compara la versión en la misma escritura, la sube, reconoce un intento repetido en ediciones y responde saved, conflict o invalid. Sin controles propios.",
       "files": [],
       "assertions": [
         {
@@ -1185,10 +1261,74 @@
           "regex": "contenteditable|<form[[:space:]>]|<input[^>]*type=[\"'](text|number)"
         },
         {
-          "id": "edicion_por_contrato",
-          "text": "La edición está completa según el contrato del paquete o no está",
-          "type": "comando",
-          "command": "if grep -rqE --exclude=\"*.e2e.ts\" \"editable:|edit=\\{|\\{edit\\}|editSchema|command\\(\" \"{route}\"; then grep -q \"editSchema(\" \"{route}/data.remote.ts\" && grep -q \"command(\" \"{route}/data.remote.ts\" && grep -qE \"requirePermission\\(.editar:operaciones.\\)\" \"{route}/data.remote.ts\" && grep -qE \"edit=\\{|\\{edit\\}\" \"{route}/+page.svelte\" && grep -q \"editable:\" \"{route}/columnas.ts\" && grep -q \"version\" \"{route}/consulta.server.ts\"; fi"
+          "id": "columna_editable",
+          "text": "Una columna declara editable",
+          "type": "patron",
+          "path": "{route}/columnas.ts",
+          "regex": "editable:"
+        },
+        {
+          "id": "edit_tabla",
+          "text": "La tabla recibe el comando de edición",
+          "type": "patron",
+          "path": "{route}/+page.svelte",
+          "regex": "edit=\\{|\\{edit\\}"
+        },
+        {
+          "id": "comando_esquema",
+          "text": "El comando de edición valida con editSchema",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "editSchema\\("
+        },
+        {
+          "id": "comando",
+          "text": "La edición es un command",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "command\\("
+        },
+        {
+          "id": "autoriza_editar",
+          "text": "El comando autoriza con editar:operaciones",
+          "type": "patron",
+          "path": "{route}/data.remote.ts",
+          "regex": "requirePermission\\(['\\\"]editar:operaciones['\\\"]\\)"
+        },
+        {
+          "id": "compara_version",
+          "text": "La escritura lleva la versión en su filtro",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "version:[[:space:]]*(\\{[[:space:]]*\\$eq|[A-Za-z_]+\\.version)"
+        },
+        {
+          "id": "sube_version",
+          "text": "La escritura sube la versión",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "\\$inc:[[:space:]]*\\{[[:space:]]*version|version:[[:space:]]*version[[:space:]]*\\+[[:space:]]*1"
+        },
+        {
+          "id": "conflicto",
+          "text": "Responde conflicto",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "status:[[:space:]]*['\\\"]conflict['\\\"]"
+        },
+        {
+          "id": "rechazo",
+          "text": "Responde invalid al valor que no cumple la regla",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "status:[[:space:]]*['\\\"]invalid['\\\"]"
+        },
+        {
+          "id": "intento",
+          "text": "Un intento repetido no se aplica dos veces",
+          "type": "patron",
+          "path": "{route}/consulta.server.ts",
+          "regex": "ediciones"
         }
       ]
     }

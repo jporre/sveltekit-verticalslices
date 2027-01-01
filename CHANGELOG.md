@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.2] — 2027-01-01
+
+### Cambiado
+
+- bt1: la versión de `@bnexchile/data-table` es la candidata `1.0.0-rc.2` (etiqueta `next`). `SKILL.md`, la receta de migración y el README la nombran.
+- bt1, columnas, con lo que enseñó el primer piloto: el `id` de una fila es único en toda la tabla. Cuando las filas vienen de varias bases o colecciones, el servidor compone el `id` con su origen.
+- bt1, pantalla: las fallas quedan dentro de la tabla y llegan a `onerror` con `operation` y `code`; `ontrace` mide lecturas y comandos; `onsave` avisa una edición confirmada.
+
 ## [4.0.1] — 2026-12-31
 
 ### Cambiado

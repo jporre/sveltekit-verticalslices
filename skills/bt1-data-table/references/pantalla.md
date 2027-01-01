@@ -67,9 +67,11 @@ decidido: 2026-01-15
 
 ## Otras propiedades
 
-`pageSize` (20), `pageSizes` (`[20, 50, 100]`), `density` (`compact`, `normal`, `spacious`), `theme` (`light`, `dark`), `locale`, `messages`, `selection` (`bind:`), `onquery`, `onselect`, `onopen`, `onrowclick`, `onerror`, y los snippets `cell({ row, column, value, text })`, `rowActions(row)` y `bulkActions({ selection, count, clear })`.
+`pageSize` (20), `pageSizes` (`[20, 50, 100]`), `density` (`compact`, `normal`, `spacious`), `theme` (`light`, `dark`), `locale`, `messages`, `selection` (`bind:`), `onquery`, `onselect`, `onopen`, `onrowclick`, `onsave`, `onerror`, `ontrace`, y los snippets `cell({ row, column, value, text })`, `rowActions(row)` y `bulkActions({ selection, count, clear })`.
 
 No uses HTML crudo en las celdas: los snippets escapan solos.
+
+Una falla queda dentro de la tabla: una lectura que falla, una respuesta mal formada o un snippet que lanza muestran un mensaje en su región, y el resto de la página sigue. `onerror` recibe `{ status, message, operation, code?, column?, row?, cause? }`: registra `operation` y `code`, y busca el código en `docs/diagnosticos.md` del paquete. `ontrace` recibe la duración y el resultado de cada lectura y cada comando, sin filtros ni contenido de celdas.
 
 ## Acciones masivas
 

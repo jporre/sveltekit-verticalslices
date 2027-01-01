@@ -56,7 +56,7 @@ Instala:
 pnpm add @bnexchile/data-table@next zod      # o: npm install @bnexchile/data-table@next zod
 ```
 
-La versión de hoy es la candidata `1.0.0-rc.1`, publicada en GitHub Packages con la etiqueta `next` desde el 31-12-2026. Cuando salga la 1.0.0, instala sin etiqueta.
+La versión de hoy es la candidata `1.0.0-rc.2`, publicada en GitHub Packages con la etiqueta `next` desde el 01-01-2027. Cuando salga la 1.0.0, instala sin etiqueta.
 
 El mismo token hace falta en cada lugar donde se instalan dependencias: la máquina de desarrollo, el CI y la construcción de la imagen. En Docker pásalo como secreto de construcción, nunca como `ARG` ni en una capa.
 

@@ -43,6 +43,8 @@ export const columnas = defineColumns<Operacion>([
 
 Toda fila tiene `id` (texto o número), único y estable. Es la clave de selección, de la ficha y del desempate del orden. Con MongoDB y `ObjectId`, `id` es `string`.
 
+`id` es único en toda la tabla, no solo en la página, y se compara como texto: `1` y `"1"` son el mismo. Si las filas vienen de varias bases, esquemas o colecciones (una por país, por ejemplo), dos filas distintas pueden traer el mismo identificador. Compón el `id` en el servidor con su origen: `` id: `${base}:${fila.id}` ``. Los comandos y `detail` reciben ese texto y lo separan. Con un `id` repetido, la tabla no dibuja esa respuesta: muestra una falla en su región y avisa a `onerror` con el código `row_id_repeated`.
+
 ## Tipos
 
 | `type` | `filter` admitido | Valor en la fila |

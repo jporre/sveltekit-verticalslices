@@ -61,7 +61,9 @@ decidido: 2026-01-15
 ```
 
 - `id` identifica la tabla en toda la aplicación (`<área>.<feature>`): con él se recuerdan las columnas de cada persona.
-- `aside` recibe la fila (puede faltar si la ficha se abre desde la URL) y la respuesta de `detail`. La columna con `action: 'open-aside'` la abre. La URL guarda la ficha en `?ficha=`; `asideParam` cambia el nombre.
+- La tabla recuerda en la pestaña (`sessionStorage`) la búsqueda, los filtros, el orden, el tamaño de página, la página, la densidad y la vista en uso: al volver de otra pantalla o recargar, la persona la encuentra como la dejó. `remember={false}` lo apaga. No recuerda `filters` (el alcance que pone la página), la selección ni la ficha abierta. Si la página tiene un control propio que cambia `filters`, la página guarda ese valor: declara su estado antes del primer `await` del componente y léelo de `sessionStorage` cuando `navigating.to` tiene valor, para que la primera lectura ya salga con él.
+- Una prueba de navegador que recarga y espera la tabla en su estado inicial borra antes `sessionStorage`.
+- `aside` recibe la fila (puede faltar si la ficha se abre desde la URL) y la respuesta de `detail`. La abren la columna con `action: 'open-aside'` y, si no hay `onrowclick`, pulsar la fila o Enter sobre una celda sin controles. La URL guarda la ficha en `?ficha=`; `asideParam` cambia el nombre.
 - Sin selección, quita `selectable` y `selected`.
 - `totals` separa el conteo de la página: cambiar de página u orden no vuelve a contar.
 

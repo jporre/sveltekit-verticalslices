@@ -7,7 +7,7 @@ description: 'Pantalla de listado SvelteKit con @bnexchile/data-table: columnas,
 
 Genera una pantalla de listado que consume el paquete `@bnexchile/data-table`. La aplicación declara columnas, consultas y acciones. El paquete pone la tabla: búsqueda, filtros, orden, paginación, totales, agrupación, selección, exportación, edición en celda, ficha, columnas y temas. La base de datos resuelve cada consulta.
 
-La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden, la visibilidad, el ancho y la agrupación de las columnas).
+La pantalla no copia componentes a la aplicación, no agrega TanStack, UI SDK ni Excel como dependencias y no guarda filas en el navegador (la tabla solo recuerda el orden, la visibilidad, el ancho y la agrupación de las columnas y, en la pestaña, lo que la persona miraba: búsqueda, filtros, orden, página, densidad y vista en uso).
 
 ## Lo que esta skill no genera
 
@@ -76,7 +76,7 @@ El paquete es privado. El token es un token clásico de GitHub con `read:package
 [ -n "${NODE_AUTH_TOKEN:-}" ] && echo definido || echo falta
 ```
 
-Instala con el gestor del proyecto (`pnpm add`, `npm install`, `bun add` o `yarn add`): `pnpm add @bnexchile/data-table@next zod`. La versión de hoy es la candidata `1.0.0-rc.2`, publicada en GitHub Packages con la etiqueta `next` desde el 01-01-2027; cuando salga la 1.0.0, instala sin etiqueta. El CI y la construcción de la imagen necesitan el mismo token (en Docker, como secreto de construcción). Si el gestor no lee ese `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
+Instala con el gestor del proyecto (`pnpm add`, `npm install`, `bun add` o `yarn add`): `pnpm add @bnexchile/data-table@next zod`. La versión de hoy es la candidata `1.0.0-rc.3`, publicada en GitHub Packages con la etiqueta `next` desde el 01-01-2027; cuando salga la 1.0.0, instala sin etiqueta. El CI y la construcción de la imagen necesitan el mismo token (en Docker, como secreto de construcción). Si el gestor no lee ese `.npmrc` (Yarn usa `npmScopes` en `.yarnrc.yml`), configura el mismo registro y la misma variable en su formato.
 
 Si falta el token o el registro responde 401, 403 o 404, informa el bloqueo con el error exacto. No copies el componente al proyecto ni instales un sustituto. Puedes dejar el resto generado y decir que no está comprobado. La única salida sin token es el archivo `.tgz` del paquete en `vendor/` (`references/migracion.md`, paso 2).
 

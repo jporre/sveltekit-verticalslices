@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.3] — 2027-01-01
+
+### Cambiado
+
+- bt1: la versión de `@bnexchile/data-table` es la candidata `1.0.0-rc.3` (etiqueta `next`). `SKILL.md`, la receta de migración y el README la nombran.
+- bt1, pantalla, con lo que enseñó el primer piloto: la tabla recuerda en la pestaña lo que la persona miraba (búsqueda, filtros, orden, página, densidad y vista) y `remember={false}` lo apaga. El alcance `filters` lo guarda la página. Las pruebas que recargan y esperan el estado inicial borran `sessionStorage`.
+- bt1, pantalla: sin `onrowclick`, pulsar la fila o Enter sobre una celda sin controles abre la ficha.
+
 ## [4.0.2] — 2027-01-01
 
 ### Cambiado

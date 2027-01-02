@@ -1,6 +1,6 @@
 {
   "name": "b-pipeline",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "description": "Pipeline tarea de Plan -> PR revisado -> merge para SvelteKit, con lote coordinado y CI local por niveles. Plugin dual: Claude Code (.claude-plugin/) y pi (manifest pi/).",
   "license": "MIT",
   "keywords": [
